@@ -29,17 +29,3 @@ export function database(sql) {
     run("INSERT OR REPLACE INTO meta VALUES(?,?)", k, String(v));
   return { run, get, set };
 }
-
-// Invoked inside a synchronous storage transaction. Never reset a second time,
-// including on cold starts, retries, rollbacks and subsequent deployments.
-export function migrateAccounts(db, release) {
-  const marker = "accounts:voice-launch-v1";
-  if (db.get(marker)) return db.get(marker);
-  const tables = ["sessions", "challenges", "receipts", "accounts", "limits"];
-  for (const table of tables) db.run("DELETE FROM " + table);
-  for (const table of tables)
-    if (db.run("SELECT 1 FROM " + table + " LIMIT 1").length)
-      throw Error("Incomplete account migration");
-  db.set(marker, release);
-  return db.get(marker);
-}

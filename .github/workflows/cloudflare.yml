@@ -28,8 +28,6 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      VOICE_LAUNCH: ${{ github.event_name == 'push' && github.event.before == '0e23255d5175c07ebfc586f4f1a5914e707b6909' && contains(github.event.head_commit.message, '[voice-launch]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -82,9 +80,6 @@ jobs:
           bindings=$(mktemp --suffix=.json)
           trap 'rm -f "$bindings"' EXIT
           node scripts/bindings.mjs "$bindings"
-          if [[ "$VOICE_LAUNCH" == true ]]; then
-            node -e 'const fs=require("fs"),file=process.argv[1];fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file)),RESET_RELEASE:process.env.GITHUB_SHA}))' "$bindings"
-          fi
           unset PROFILE_KEY ADMIN_TOKEN VAPID_CONTACT GEMINI_API_KEY RESEND_API_KEY EMAIL_FROM SARVAM_API_KEY
           cd "$RUNNER_TEMP/release"
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$bindings" --message "$GITHUB_SHA" 2>&1 | tee "$RUNNER_TEMP/result.log"
@@ -94,9 +89,8 @@ jobs:
           url=$(grep -Eo 'https://haqengine\.[a-zA-Z0-9-]+\.workers\.dev' "$RUNNER_TEMP/result.log" | head -1)
           test -n "$url" || { echo 'No workers.dev URL in deployment output'; exit 1; }
           for attempt in {1..12}; do
-            if curl -fsS --max-time 10 "$url/api/health" | jq -e --arg sha "$GITHUB_SHA" '.status=="ok" and .revision==$sha and (env.VOICE_LAUNCH!="true" or .migration==true)' >/dev/null &&
+            if curl -fsS --max-time 10 "$url/api/health" | jq -e --arg sha "$GITHUB_SHA" '.status=="ok" and .revision==$sha' >/dev/null &&
                curl -fsS --max-time 10 "$url/" | grep -q 'id="root"'; then
-              echo "Account migration verified for voice launch: $VOICE_LAUNCH"
               echo "Verified $url at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

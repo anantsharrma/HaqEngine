@@ -1,7 +1,7 @@
 import { recoverSource } from "./services/sources.js";
 import { DurableObject } from "cloudflare:workers";
 import { audioResponse } from "./services/speech.js";
-import { database, migrateAccounts } from "./db.js";
+import { database } from "./db.js";
 import { route } from "./routes/accounts.js";
 import { tick } from "./services/scan.js";
 import { ensure, reply, failure } from "./errors.js";
@@ -9,13 +9,6 @@ export class Registry extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.db = database(ctx.storage.sql);
-    if (env.RESET_RELEASE && env.RESET_RELEASE === env.RELEASE_SHA)
-      ctx.storage.transactionSync(() =>
-        migrateAccounts(this.db, env.RELEASE_SHA),
-      );
-  }
-  async migrationVerified() {
-    return this.db.get("accounts:voice-launch-v1") === this.env.RELEASE_SHA;
   }
   async runScan() {
     if (!this.db.get("watchInitialized")) {
@@ -82,12 +75,6 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/api/health" && req.method === "GET") {
-      if (env.RESET_RELEASE && env.RESET_RELEASE === env.RELEASE_SHA)
-        return reply({
-          status: "ok",
-          revision: env.RELEASE_SHA,
-          migration: await registry(env).migrationVerified(),
-        });
       return reply({ status: "ok", revision: env.RELEASE_SHA || "local" });
     }
     if (url.pathname.startsWith("/api/")) {

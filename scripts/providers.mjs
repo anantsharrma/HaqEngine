@@ -125,6 +125,7 @@ await probe("Adaptive clarification", async () => {
         message,
         lang: 1,
         field: "situation",
+        voice: true,
         topics: ["lpg", "woman", "age", "bank"],
         context,
         previousQuestion,
@@ -136,6 +137,7 @@ await probe("Adaptive clarification", async () => {
   if (
     first.scope !== "clarify" ||
     !first.question ||
+    !first.audio?.audio ||
     first.facts.lpg !== undefined
   )
     throw Error();

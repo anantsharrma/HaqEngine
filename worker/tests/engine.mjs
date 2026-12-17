@@ -522,33 +522,6 @@ test("recovery accepts only authenticated failed sources and runs the same PDF c
   assert.equal(report(db)[0].status, "Checked");
 });
 
-import { migrateAccounts } from "../db.js";
-test("launch migration clears private records exactly once and retains public sources", () => {
-  const { db } = demo();
-  db.run(
-    "INSERT INTO accounts (id,vault,subscription) VALUES ('old','profile','push')",
-  );
-  db.run("INSERT INTO sessions VALUES ('session','old',10)");
-  db.run("INSERT INTO challenges VALUES ('login','old','proof',10,1)");
-  db.run("INSERT INTO receipts VALUES ('old',2)");
-  db.run("INSERT INTO limits VALUES ('identity',1,2)");
-  db.run("INSERT INTO candidates(url) VALUES ('public')");
-  db.run("INSERT INTO watch(url) VALUES ('official')");
-  assert.equal(migrateAccounts(db, "first"), "first");
-  for (const table of [
-    "accounts",
-    "sessions",
-    "challenges",
-    "receipts",
-    "limits",
-  ])
-    assert.equal(db.run("SELECT * FROM " + table).length, 0);
-  db.run("INSERT INTO accounts(id) VALUES ('new')");
-  assert.equal(migrateAccounts(db, "second"), "first");
-  for (const table of ["accounts", "candidates", "watch"])
-    assert.equal(db.run("SELECT * FROM " + table).length, 1);
-});
-
 import {
   validFocus,
   assessment as targetedAssessment,
@@ -603,4 +576,41 @@ test("free-form needs carry context and select only reviewed scheme rules", asyn
   assert.deepEqual(targetedAssessment({ _focus }).needed, ["bank"]);
   assert.equal(targetedAssessment({ _focus, bank: "0" }).matches.length, 1);
   assert.equal(targetedAssessment({ _focus, bank: "1" }).matches.length, 0);
+});
+
+test("a missing service is not proof of having no account or connection", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  scope: "focused",
+                  facts: { bank: "0", lpg: "0" },
+                  targets: [5],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  for (const message of [
+    "my wages stopped coming",
+    "pension nahi aa rahi hai",
+    "बिजली नहीं आ रही है",
+    "I am not receiving my scholarship",
+  ]) {
+    const x = await extract(
+      { GEMINI_API_KEY: "fixture" },
+      { message, lang: 1, field: "situation" },
+    );
+    assert.equal(x.scope, "clarify");
+    assert.ok(x.question);
+    assert.deepEqual(x.facts, {});
+  }
 });
