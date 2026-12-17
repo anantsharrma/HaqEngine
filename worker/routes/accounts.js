@@ -2,7 +2,6 @@ import { discover, report } from "../services/sources.js";
 import { transcribe, readPrompt, speakFollowup } from "../services/speech.js";
 import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
-import { mailReady } from "../services/mail.js";
 import { security, digest, limit } from "../services/security.js";
 import { reviewed, scan, subscription, approve } from "../services/scan.js";
 import { extract, summarize } from "../services/assistant.js";
@@ -51,9 +50,7 @@ export async function route(db, env, request, path, b) {
       count: db.run("SELECT count(*) n FROM candidates WHERE rules IS NULL")[0]
         .n,
     };
-  if (path === "email/status") return { enabled: mailReady(env) };
-  if (path === "email/start" || path === "email/verify")
-    return emailRoute(db, env, sec, ip, path, b);
+  if (path.startsWith("email/")) return emailRoute(db, env, sec, ip, path, b);
   const auth = request.headers.get("Authorization") || "";
   if (path.startsWith("staff/")) {
     limit(db, "staff" + ip, 10);

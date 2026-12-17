@@ -11,6 +11,25 @@ function generateCode() {
   return String(value % 100000000).padStart(8, "0");
 }
 export async function emailRoute(db, env, sec, ip, path, b) {
+  const stage = { status, start, verify }[path.slice("email/".length)];
+  ensure(stage, 404);
+  return stage(db, env, sec, ip, b);
+}
+function status(db, env) {
+  return { enabled: mailReady(env) };
+}
+function start(db, env, sec, ip, b) {
+  return verification(db, env, sec, ip, b, true);
+}
+async function verify(db, env, sec, ip, b) {
+  const user = await verification(db, env, sec, ip, b, false);
+  const notified = await deliver(env, user.email).then(
+    () => true,
+    () => false,
+  );
+  return { ...user, notified };
+}
+async function verification(db, env, sec, ip, b, starting) {
   ensure(
     mailReady(env),
     503,
@@ -23,7 +42,7 @@ export async function emailRoute(db, env, sec, ip, path, b) {
   const id = await sec.sign("email:" + email);
   const now = Date.now();
   db.run("DELETE FROM challenges WHERE expires<=?", now);
-  if (path === "email/start") {
+  if (starting) {
     limit(db, "mail-send:" + id, 1);
     limit(db, "mail-hour:" + id, 4, 3600000);
     limit(db, "mail-budget", 45, 86400000);
@@ -66,10 +85,5 @@ export async function emailRoute(db, env, sec, ip, path, b) {
   );
   const row = db.run("SELECT * FROM accounts WHERE id=?", id)[0];
   ensure(row, 429, "Registration is currently at capacity");
-  const user = await session(db, env, sec, row);
-  const notified = await deliver(env, email).then(
-    () => true,
-    () => false,
-  );
-  return { ...user, notified };
+  return session(db, env, sec, row);
 }

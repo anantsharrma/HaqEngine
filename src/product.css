@@ -386,6 +386,9 @@ nav .selected {
   box-shadow: 0 14px 36px #10234b19;
   z-index: 10;
 }
+.accountMenu:not([open]) > div {
+  display: none;
+}
 .accountMenu button {
   width: 100%;
   justify-content: flex-start;
@@ -408,6 +411,9 @@ nav .selected {
 }
 .workspace footer {
   margin: 36px 0;
+}
+details:not([open]) > :not(summary) {
+  display: none;
 }
 .panel,
 .overview,
