@@ -8,6 +8,11 @@ export function Staff() {
   async function run(action: string, url = "", rules?: any) {
     M("Working…");
     try {
+      if (action === "summary") {
+        const result = await api("staff/summary", { url }, token);
+        M("Gemini draft • verify against source — " + result.summary);
+        return;
+      }
       D(await api("staff/" + action, { url, rules }, token));
       M("Review the official page before publishing criteria.");
     } catch (e) {
@@ -42,6 +47,11 @@ export function Staff() {
               {x.url}
             </a>{" "}
             · {x.status}
+            {x.status !== "Unavailable" && (
+              <button className="chip" onClick={() => run("summary", x.url)}>
+                Summarize public text
+              </button>
+            )}
           </p>
         ))}
         <p>

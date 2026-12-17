@@ -154,6 +154,11 @@ export function Tracking({
     B(true);
     M("");
     try {
+      if (action === "test-push") {
+        await api("test-push", {}, user.token);
+        M("Test queued for the next scheduler run (up to 10 min).");
+        return;
+      }
       if (action === "push") {
         const reg = await Promise.race([
           navigator.serviceWorker.ready,
@@ -240,6 +245,15 @@ export function Tracking({
             onClick={() => run("rescan")}
           >
             {t("Rescan saved profile|फिर जाँचें|पुन्हा तपासा|ફરી તપાસો")}
+          </button>
+        )}
+        {user.push && (
+          <button
+            disabled={busy}
+            className="chip"
+            onClick={() => run("test-push")}
+          >
+            Test notification
           </button>
         )}
         {user.key && "PushManager" in window ? (

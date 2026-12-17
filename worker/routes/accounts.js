@@ -7,7 +7,7 @@ import {
   discover,
   approve,
 } from "../services/scan.js";
-import { extract } from "../services/assistant.js";
+import { extract, summarize } from "../services/assistant.js";
 import { valid } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
 
@@ -27,6 +27,10 @@ export async function route(db, env, request, path, b) {
       403,
       "Access denied",
     );
+    if (path === "staff/summary") {
+      ensure(typeof b.url === "string" && db.get("excerpt:" + b.url), 404);
+      return { summary: await summarize(env, db.get("excerpt:" + b.url)) };
+    }
     if (path === "staff/discover") await discover(db);
     else if (path === "staff/approve") approve(db, b);
     else ensure(path === "staff/list", 404);
@@ -79,6 +83,7 @@ export async function route(db, env, request, path, b) {
       key: env.VAPID_CONTACT ? await vapid(db, sec) : null,
     };
   }
+  ensure(auth.startsWith("Bearer "), 401, "Sign in again");
   const hash = await digest(auth.slice(7));
   const row = db.run(
     "SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.account WHERE token=? AND expires>?",
@@ -106,6 +111,12 @@ export async function route(db, env, request, path, b) {
   if (path === "rescan") {
     ensure(row.vault, 400, "Save answers first");
     return { ...(await scan(db, sec, row)), extras: reviewed(db) };
+  }
+  if (path === "test-push") {
+    ensure(row.subscription, 400, "Enable push first");
+    limit(db, "test:" + row.id, 2, 600000);
+    db.run("UPDATE accounts SET pending=1 WHERE id=?", row.id);
+    return { ok: true };
   }
   if (path === "push") {
     if (!b.subscription)

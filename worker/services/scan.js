@@ -18,6 +18,9 @@ export async function discover(db) {
     ...portals,
     "https://financialservices.gov.in/pmsby",
     "https://financialservices.gov.in/pmjjby",
+    ...reviewed(db)
+      .map((x) => x.url)
+      .slice(0, 10),
   ]) {
     try {
       const response = await fetch(url, {
@@ -65,6 +68,7 @@ export async function discover(db) {
               l.title.trim().slice(0, 140),
             );
       }
+      db.set("excerpt:" + url, clean.slice(0, 8000));
       const hash = await digest(clean),
         before = db.get(url);
       if (before && before !== hash) db.set("pending:" + url, hash);
@@ -100,6 +104,7 @@ export function approve(db, { url, rules }) {
     JSON.stringify(rules),
     url,
   );
+  db.set("pending:" + url, "");
   db.run("UPDATE accounts SET due=0 WHERE vault IS NOT NULL");
 }
 export async function vapid(db, sec) {

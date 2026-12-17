@@ -1,18 +1,30 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
-const key = () => randomBytes(32).toString("base64url");
-if (!fs.existsSync(".env"))
-  fs.writeFileSync(
-    ".env",
-    "PROFILE_KEY=" +
-      key() +
-      "\nADMIN_TOKEN=" +
-      key() +
-      "\nGEMINI_API_KEY=\nVAPID_CONTACT=\n",
-    { flag: "wx", mode: 0o600 },
-  );
-else if (!/^PROFILE_KEY=.+/m.test(fs.readFileSync(".env", "utf8")))
-  fs.appendFileSync(".env", "\nPROFILE_KEY=" + key() + "\n");
+const path = ".env";
+let content = fs.existsSync(path) ? fs.readFileSync(path, "utf8") : "";
+for (const key of [
+  "PROFILE_KEY",
+  "ADMIN_TOKEN",
+  "GEMINI_API_KEY",
+  "VAPID_CONTACT",
+]) {
+  const line = new RegExp("^" + key + "=([^\\r\\n]*)", "m");
+  const match = content.match(line);
+  if (match?.[1]?.trim()) continue;
+  const value =
+    key === "PROFILE_KEY" || key === "ADMIN_TOKEN"
+      ? randomBytes(32).toString("base64url")
+      : "";
+  if (match) content = content.replace(line, key + "=" + value);
+  else
+    content +=
+      (content && !content.endsWith("\n") ? "\n" : "") +
+      key +
+      "=" +
+      value +
+      "\n";
+}
+fs.writeFileSync(path, content, { mode: 0o600 });
 console.log(
   "Private .env ready. Add GEMINI_API_KEY and VAPID_CONTACT locally if desired.",
 );

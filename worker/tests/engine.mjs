@@ -184,3 +184,34 @@ test("rescan detects a revision after 72 hours with app closed", async () => {
   assert.equal(again.profile.inbox.length, saved.inbox.length + 1);
   assert.equal(again.due - again.checked, cycle);
 });
+test("public summaries require staff approval to access and never use client text", async (t) => {
+  const { req, db, env } = demo();
+  const url = "https://www.pmuy.gov.in/ujjwala2.html";
+  db.set("excerpt:" + url, "Public notice");
+  env.GEMINI_API_KEY = "fake";
+  await assert.rejects(req("staff/summary", { url }), { code: 403 });
+  t.mock.method(globalThis, "fetch", async (u, opts) => {
+    assert.ok(
+      opts.body.includes("Public notice") &&
+        !opts.body.includes("SECRET INPUT"),
+    );
+    return Response.json({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: { parts: [{ text: "Public draft" }] },
+        },
+      ],
+    });
+  });
+  assert.equal(
+    (
+      await req(
+        "staff/summary",
+        { url, message: "SECRET INPUT" },
+        env.ADMIN_TOKEN,
+      )
+    ).summary,
+    "Public draft",
+  );
+});
