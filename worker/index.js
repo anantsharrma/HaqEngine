@@ -18,9 +18,13 @@ export class Registry extends DurableObject {
           req.headers.get("Content-Type") === "application/json",
         405,
       );
-      ensure(Number(req.headers.get("Content-Length") ?? 99999) <= 8192, 413);
+      ensure(
+        Number(req.headers.get("Content-Length") ?? 99999) <=
+          (new URL(req.url).pathname === "/api/speech" ? 910000 : 8192),
+        413,
+      );
       const b = await req.json().catch(() => null);
-      ensure(b && typeof b === "object");
+      ensure(b && typeof b === "object" && !Array.isArray(b));
       return reply(
         await route(
           this.db,

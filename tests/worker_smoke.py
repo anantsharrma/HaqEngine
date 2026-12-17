@@ -37,7 +37,7 @@ with sync_playwright() as p:
     page.locator(".accountMenu summary").click()
     click("Use sample answers")
     page.locator(".stats button").first.click()
-    assert page.locator(".tools select").input_value()=="possible"
+    assert page.locator(".listing .result").count()==3
     page.locator("nav button").last.click()
     click("Save & monitor")
     page.get_by_text("Scan complete").wait_for()

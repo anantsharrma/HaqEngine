@@ -9,6 +9,9 @@ if (
   !/^mailto:[^\s@]+@[^\s@]+$/.test(e.VAPID_CONTACT)
 )
   throw Error("Check PROFILE_KEY, ADMIN_TOKEN and VAPID_CONTACT formats");
+if (e.RESEND_API_KEY && e.EMAIL_FROM) keys.push("RESEND_API_KEY", "EMAIL_FROM");
+else console.warn("Email sign-in not provisioned by this release");
+if (e.SARVAM_API_KEY) keys.push("SARVAM_API_KEY");
 fs.writeFileSync(
   process.argv[2],
   JSON.stringify(Object.fromEntries(keys.map((k) => [k, e[k]]))),

@@ -1,9 +1,12 @@
-import { security, digest, random, limit } from "../services/security.js";
+import { transcribe, readPrompt } from "../services/speech.js";
+import { session } from "../services/session.js";
+import { emailRoute } from "./email.js";
+import { mailReady } from "../services/mail.js";
+import { security, digest, limit } from "../services/security.js";
 import {
   reviewed,
   scan,
   subscription,
-  vapid,
   discover,
   approve,
 } from "../services/scan.js";
@@ -18,6 +21,9 @@ export async function route(db, env, request, path, b) {
     "ip:" + (request.headers.get("CF-Connecting-IP") || "local"),
   );
   limit(db, ip, 80);
+  if (path === "email/status") return { enabled: mailReady(env) };
+  if (path === "email/start" || path === "email/verify")
+    return emailRoute(db, env, sec, ip, path, b);
   const auth = request.headers.get("Authorization") || "";
   if (path.startsWith("staff/")) {
     limit(db, "staff" + ip, 10);
@@ -54,7 +60,7 @@ export async function route(db, env, request, path, b) {
       ensure(
         db.run("SELECT count(*) n FROM accounts")[0].n < 100,
         429,
-        "Demo full",
+        "Registration is currently at capacity",
       );
       ensure(
         db.run(
@@ -68,20 +74,7 @@ export async function route(db, env, request, path, b) {
     }
     const row = db.run("SELECT * FROM accounts WHERE id=?", id)[0];
     ensure(row?.verifier === verifier, 401, "Check alias and password");
-    const token = random(),
-      hash = await digest(token);
-    db.run("DELETE FROM sessions WHERE account=?", id);
-    db.run("INSERT INTO sessions VALUES(?,?,?)", hash, id, now + 3600000);
-    return {
-      token,
-      ai: !!env.GEMINI_API_KEY,
-      extras: reviewed(db),
-      profile: row.vault ? await sec.open(id, row.vault) : null,
-      due: row.due,
-      checked: row.checked,
-      push: !!row.subscription,
-      key: env.VAPID_CONTACT ? await vapid(db, sec) : null,
-    };
+    return session(db, env, sec, row);
   }
   ensure(auth.startsWith("Bearer "), 401, "Sign in again");
   const hash = await digest(auth.slice(7));
@@ -91,24 +84,48 @@ export async function route(db, env, request, path, b) {
     now,
   )[0];
   ensure(row, 401, "Sign in again");
+  if (path === "read") return readPrompt(db, env, row, b);
+  if (path === "speech") return transcribe(db, env, row, b);
   if (path === "assistant") {
     limit(db, "ai" + row.id, 12);
     limit(db, "quota", 150, 86400000);
     return extract(env, b);
   }
+  if (path === "updates") {
+    if (!row.vault || row.checked === b.checked) return { changed: false };
+    return {
+      changed: true,
+      profile: await sec.open(row.id, row.vault),
+      extras: reviewed(db),
+      checked: row.checked,
+      due: row.due,
+    };
+  }
+  if (path === "seen") {
+    ensure(Number.isSafeInteger(b.seen) && b.seen > 0 && b.seen <= row.checked);
+    db.run(
+      "INSERT INTO receipts VALUES(?,?) ON CONFLICT(account) DO UPDATE SET seen=max(seen,excluded.seen)",
+      row.id,
+      b.seen,
+    );
+    return { ok: true };
+  }
   if (path === "save") {
+    limit(db, "save:" + row.id, 20);
     const f = b.facts;
     ensure(
       f &&
+        !Array.isArray(f) &&
         valid("age", f.age) &&
         Object.entries(f).every(([k, v]) => valid(k, v)) &&
         (!f.family || !f.children || +f.children < +f.family),
       400,
       "Check age, household size and answers",
     );
-    return scan(db, sec, row, f);
+    return { ...(await scan(db, sec, row, f)), extras: reviewed(db) };
   }
   if (path === "rescan") {
+    limit(db, "rescan:" + row.id, 6);
     ensure(row.vault, 400, "Save answers first");
     return { ...(await scan(db, sec, row)), extras: reviewed(db) };
   }
@@ -144,6 +161,8 @@ export async function route(db, env, request, path, b) {
   }
   if (path === "logout" || path === "delete") {
     db.run("DELETE FROM sessions WHERE account=?", row.id);
+    if (path === "delete")
+      db.run("DELETE FROM receipts WHERE account=?", row.id);
     if (path === "delete") db.run("DELETE FROM accounts WHERE id=?", row.id);
     return { ok: true };
   }

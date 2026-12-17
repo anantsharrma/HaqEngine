@@ -40,6 +40,7 @@ export async function extract(file: File) {
     workerPath: root + "/worker.min.js",
     corePath: root,
     langPath: root,
+    cacheMethod: "none",
     workerBlobURL: false,
   });
   try {

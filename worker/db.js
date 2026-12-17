@@ -13,6 +13,13 @@ export function database(sql) {
   run(
     "CREATE TABLE IF NOT EXISTS limits (id TEXT PRIMARY KEY, hits INTEGER, expires INTEGER)",
   );
+  run(
+    "CREATE TABLE IF NOT EXISTS challenges (challenge TEXT PRIMARY KEY,account TEXT,proof TEXT,expires INTEGER,attempts INTEGER)",
+  );
+  run("CREATE INDEX IF NOT EXISTS by_due ON accounts(due)");
+  run(
+    "CREATE TABLE IF NOT EXISTS receipts(account TEXT PRIMARY KEY, seen INTEGER)",
+  );
   const get = (k) => run("SELECT value FROM meta WHERE id=?", k)[0]?.value;
   const set = (k, v) =>
     run("INSERT OR REPLACE INTO meta VALUES(?,?)", k, String(v));

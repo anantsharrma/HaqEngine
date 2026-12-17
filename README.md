@@ -1,6 +1,6 @@
 # HaqEngine · ENIGMA 2.0 · EN2-53
 
-This is a fictional-data hackathon demo. A family answers questions once, reviews possible welfare matches, prepares a partial Ujjwala draft and can opt into background monitoring. The app has no authority to determine entitlement, verify identity or submit government applications.
+HaqEngine is a multilingual eligibility screening PWA in limited preview. Use synthetic profiles and files during evaluation. A family answers questions once, reviews possible welfare matches, prepares a partial Ujjwala draft and can opt into background monitoring. The app has no authority to determine entitlement, verify identity or submit government applications.
 
 ## Run the complete Worker app
 
@@ -33,9 +33,14 @@ Open [GitHub Actions secrets](https://github.com/anantsharrma/HaqEngine/settings
 | PROFILE_KEY | The 32-byte base64url value from the generated .env. Keep a secure backup. Replacing it without migrating data will lock accounts and subscriptions. |
 | ADMIN_TOKEN | The other generated random value. Keep it separate from PROFILE_KEY. Used at /#staff. |
 | GEMINI_API_KEY | A fresh [Google AI Studio](https://aistudio.google.com/apikey) key with access to gemini-3.1-flash-lite. Restrict usage and quota. |
+| SARVAM_API_KEY | Optional Sarvam key for recorded voice and public question playback |
+| RESEND_API_KEY | Optional Resend sending key for email codes and sign-in notices |
+| EMAIL_FROM | Bare address on a verified Resend domain. Display name is HaqEngine |
 | VAPID_CONTACT | A monitored contact such as mailto:you@example.com, including mailto: |
 
-GitHub passes the first two credentials to Wrangler. It binds only the final four to the Worker at release. The Worker creates its Web Push key pair automatically. No VITE_ secrets, D1 ID, Render hook, database password or paid messaging service are needed. Check account limits and AI usage before public demonstrations.
+GitHub passes the first two credentials to Wrangler. The other configured secrets go only to the Worker runtime. The Worker creates its Web Push key pair automatically. No VITE_ secrets, D1 ID, Render hook, or database password are needed. Check account limits and AI usage before public demonstrations.
+
+Use the same names in local .env. Email appears only when the sender and key are configured. Verifying an address creates a separate account, with no automatic linking to usernames. The sign-in code is bound to its browser challenge, expires after ten minutes and allows five attempts. The app stores a keyed address identifier and challenge proof. Resend receives the recipient address. It sends an HTML and plain-text overview after a successful email sign-in. Username accounts have no associated mailbox. Push permission is always granted inside the app.
 
 ### Automated delivery
 
@@ -47,12 +52,12 @@ Open [HaqEngine CI](https://github.com/anantsharrma/HaqEngine/actions/workflows/
 
 After changing secrets, use **Run workflow** on main. Protect main and restrict edits to workflows. Disable competing Cloudflare Git builds. The old deploy-haq branch trigger and Render hook are retired. For new features add automated cases under worker/tests or tests, extend tests/http/worker_api.mjs for HTTP changes and tests/worker_smoke.py for user journeys. A green run only covers the assertions included in the suite.
 
-Check the workflow log for the workers.dev address. Visit it in a fresh browser profile. The first screen should offer **Create account** and **Continue as guest**. Confirm the Worker has the STORE Durable Object and the ten-minute Cron trigger. If the build stops, share the first failing step and redacted error only. Never share environment files, tokens, cookies or push endpoints.
+Manual runs on main and commits marked `[provider-check]` run small billable synthetic provider checks after deployment. Provider warnings do not block local fallback. Check the workflow log for the workers.dev address. Visit it in a fresh browser profile. The first screen should offer **Create account** and **Continue as guest**. Confirm the Worker has the STORE Durable Object and the ten-minute Cron trigger. If the build stops, share the first failing step and redacted error only. Never share environment files, tokens, cookies or push endpoints.
 
 ## Three-minute judge walkthrough
 
 1. Create a disposable account with a fictional alias and a unique password. Choose English, Hindi, Marathi or Gujarati. Use **Read aloud** and the microphone if a local language pack is available. Otherwise type. The app refuses cloud dictation.
-2. Enter “I am 65 years old and receive a pension of 2000”. Select **Review** for local parsing or **Interpret with Gemini** for an explicit one-message cloud request. Verify extracted values before confirming. Gemini can clarify ambiguous answers. It does not set eligibility. Test the live response with a fictional message that needs interpretation, such as “I live with three other people including one child under eighteen.” Check that family size is 4 and children is 1 before accepting.
+2. Type or dictate “I am 65 years old and receive a pension of 2000”. Select **Review**. For signed-in accounts with Gemini configured, accept the prompt to interpret the message or cancel to use local parsing. Use **Sarvam voice** only when comfortable sharing a recording with Sarvam. The separate microphone uses on-device recognition. Verify extracted values before confirming. Gemini can clarify ambiguous answers. It does not set eligibility. Test the live response with a fictional message that needs interpretation, such as “I live with three other people including one child under eighteen.” Check that family size is 4 and children is 1 before accepting.
 3. Open the account menu and select **Use sample answers** for a deterministic example. Expect three preliminary matches out of four built-in screens. Open **Schemes** and choose Ujjwala. Change KCC from 50000 to 50001 and restore it to demonstrate an exclusion. Haryana offers dated rule snapshots. The insurance screens link to official enrolment forms.
 4. In Documents select **Example** or a fictional PNG with “Name: DEMO TEST”. Check the names, test a mismatched date of birth, then clear or correct the date. Confirm the names, download the watermarked two-field draft and review the distributor checklist. If the official template cannot be downloaded during build, a visibly labeled practice sheet is substituted. No personal information is placed in outbound URLs.
 5. Go to Alerts. Enable push before the first save, accept notifications and select **Save & monitor**. Review the matching history and next scan time. **Rescan saved profile** uses the saved facts, so save again after editing. Unchanged matches do not create duplicate notices. **Test notification** queues a generic message for the next scheduled run. Close the app and allow at least ten minutes. Delivery depends on HTTPS, browser permissions, OS support and a running schedule.
@@ -63,14 +68,20 @@ Check the workflow log for the workers.dev address. Visit it in a fresh browser 
 
 | Area | Behavior and limits |
 | --- | --- |
-| Login | A single applicant per alias, one active token, one-hour server expiry and five-minute idle UI reset. No password recovery or identity proof. Demo capped at 100 accounts. |
+| Login | A single applicant per username or email, one active token, one-hour server expiry and five-minute idle UI reset. No password recovery or identity proof. Preview capped at 100 accounts. |
 | Privacy | Browser PBKDF2, keyed server verifier, encrypted saved profiles and subscriptions. The Worker decrypts for matching. This is not end-to-end encryption. Timestamps, session metadata and public source data remain readable to the service. |
-| Conversation | Local guided answers and optional Gemini extraction. Only the selected message, question identifier, language and public field descriptions enter the model request. Never type real names, identifiers or medical details. Filters are limited. |
-| Matching | Ujjwala, Haryana old-age allowance, PMSBY and PMJJBY plus up to 50 staff-reviewed listings. Insurance screens only consider age, account and debit willingness. Existing cover, health and other conditions require official review. Household count alone does not qualify anyone. |
-| Monitoring | A scheduled Worker wakes every ten minutes and processes up to ten due profiles and ten pending pushes per tick. Profiles become due 72 hours after a scan. Source discovery checks a Haryana directory and four built-in public pages plus up to ten approved pages every 72 hours. Blocked sources, layout changes and PDF-only changes can be missed. Changed HTML flags review. Staff must revise filters or update built-in code and increment its revision. No comprehensive India-wide feed. Ages and income are user-supplied snapshots. |
-| Alerts | A new or revised possible match creates a history item. History includes past matches, not an assertion of current eligibility. Generic Web Push uses one subscription per account. Check current answers after opening an alert. |
-| Documents | First-page OCR in English and Hindi, name format, optional age consistency and manual checklist. No forgery detection, Aadhaar authentication, government portal autofill or submission. Only the Ujjwala draft has mapped fields. |
+| Conversation | Local guided answers and optional Gemini extraction. Only the selected message, question identifier, remaining field names, language and public field descriptions enter the model request. Never type real names, identifiers or medical details. Filters are limited. |
+| Matching | Ujjwala, Haryana old-age allowance, PMSBY and PMJJBY plus approved listings. Insurance screens only consider age, account and debit willingness. Existing cover, health and other conditions require official review. Household count alone does not qualify anyone. |
+| Monitoring | A scheduled Worker wakes every ten minutes and processes up to ten due profiles and ten pending pushes per tick. Profiles become due 72 hours after a scan. Source discovery checks a Haryana directory and four built-in public pages plus up to thirty approved pages every 72 hours. Blocked sources, layout changes and PDF-only changes can be missed. Changed HTML flags review. Staff must revise filters or update built-in code and increment its revision. No comprehensive India-wide feed. Ages and income are user-supplied snapshots. |
+| Alerts | A new or revised possible match creates a history item. On save or scan, previous nonmatches disappear from the encrypted profile. Shared reviewed rules remain. The dashboard shows unread matches until Alerts is opened. Each scheduled check queues a generic push when subscribed. Generic Web Push uses one subscription per account. Check current answers after opening an alert. |
+| Documents | In-memory first-page OCR in English and Hindi, document-type keyword checks for the four built-ins, name format, optional age consistency and manual checklist. Extra schemes require official review. No forgery detection, Aadhaar authentication, government portal autofill or submission. Only the Ujjwala draft has mapped fields. |
 | Offline | Once the service worker has cached assets, guest screening, local OCR and the PDF are available. Server accounts, live AI and saving for background checks need a connection. |
+
+## Review and release limits
+
+Only approved rules participate in decisions. Excluded schemes are discarded and missing facts block the results list. Choose **Update saved answers** to replace a monitored profile after edits. A completed screen can still require official review. Document checklists are preparation aids. Files are processed in the tab and are never submitted to a model. Downloaded PDFs remain on the device.
+
+Before expanding access, rotate any previously shared credentials, verify sender delivery, review vendor retention and consent, test microphone and push on physical devices, validate each rule with its issuing department and obtain independent security testing. Account and message caps are deliberate. Shared quotas can be exhausted and the single registry limits throughput.
 
 ## Code map
 

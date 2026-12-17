@@ -1,0 +1,70 @@
+"""Provider fixtures exercise the UI without credentials or external requests."""
+import os
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    page = browser.new_page(service_workers="block", viewport={"width": 375, "height": 812})
+    page.set_default_timeout(7000)
+    page.on("dialog", lambda dialog: dialog.accept())
+    errors, calls = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[]});
+        window.MediaRecorder=class {
+          static isTypeSupported(m){return m==='audio/webm'}
+          constructor(stream){this.stream=stream}
+          start(){this.state='recording'}
+          stop(){this.state='inactive';this.ondataavailable({data:new Blob(['fixture audio bytes'])});this.onstop()}
+        }""")
+
+    def provider(route):
+        path = route.request.url.split("/api/")[1]
+        calls.append((path, route.request.post_data_json))
+        data = {
+            "email/status": {"enabled": True},
+            "email/start": {"challenge": "fixture"},
+            "email/verify": {"token": "test", "ai": True, "cloudVoice": True, "extras": [],"checked":123,"profile":{"facts":{},"inbox":[{"url":"https://jansuraksha.gov.in/Forms-PMSBY.aspx","at":123,"title":"PMSBY"}]}},
+            "seen":{"ok":True},
+            "speech": {"transcript": "I am 40, male, with a bank account"},
+            "assistant": {"facts": {"age": "40", "woman": "0", "bank": "1"}, "nextTopic": "debit"},
+        }
+        route.fulfill(json=data[path])
+
+    page.route("**/api/**", provider)
+    page.goto("http://127.0.0.1:8794/")
+    def click(text):
+        page.get_by_text(text, exact=True).click()
+
+    click("Continue with email")
+    page.locator('[type=email]').fill("ci@example.org")
+    click("Send code")
+    page.locator('[autocomplete=one-time-code]').fill("12345678")
+    click("Verify and sign in")
+    page.get_by_text("Tell me about your situation", exact=False).wait_for()
+    page.locator("nav button").nth(1).click()
+    assert not page.locator(".result").count()
+    page.locator("nav button").first.click()
+    click("Sarvam voice")
+    click("Stop recording")
+    expect(page.locator(".interview input")).to_have_value("I am 40, male, with a bank account")
+    click("Review")
+    click("Confirm answers")
+    assert calls[-1][1]["field"] == "situation"
+    assert "auto-debit" in page.locator(".interview h2").inner_text()
+    click("Yes")
+    assert page.locator("nav .count").inner_text()=="1"
+    page.locator("nav button").last.click()
+    expect(page.locator("nav .count")).to_have_count(0)
+    page.locator("nav button").first.click()
+    click("View schemes")
+    assert page.locator(".listing .result").count() == 2
+    page.locator("nav button").nth(2).click()
+    assert page.locator(".documentReview details").count() == 2
+    assert page.locator(".proofRow").count() == 4
+    before=len(calls)
+    page.locator(".documentReview summary").first.click()
+    page.locator(".proofRow input").first.set_input_files({"name":"invalid.pdf","mimeType":"application/pdf","buffer":b"unreadable file"})
+    page.get_by_text("Unreadable or unsupported file").wait_for()
+    assert len(calls)==before and not errors,errors
+    browser.close()
+    print("Email, voice, contextual follow-up, matched-only results and local file isolation passed")

@@ -8,37 +8,28 @@ import {
   Search,
   ChevronRight,
 } from "lucide-react";
-import { screen, questions, valid, type Extra } from "../services/catalog";
+import { assessment, questions, valid, type Extra } from "../services/catalog";
 import { type Facts, translate } from "../rules";
 export function Schemes({
   f,
   l,
   extras,
   open,
-  matchesOnly,
+
   statuses,
 }: {
   f: Facts;
   l: number;
   extras: Extra[];
   open: (i: number) => void;
-  matchesOnly: boolean;
+
   statuses: Record<string, string>;
 }) {
   const t = translate(l),
-    [query, Q] = useState(""),
-    [filter, set] = useState(matchesOnly ? "possible" : "all");
-  const rows = screen(f, extras).map((r, i) => ({ ...r, i })),
-    results = rows.filter(
-      (r) =>
-        (filter === "all" || r.status === filter) &&
-        r.title.toLowerCase().includes(query.trim().toLowerCase()),
-    );
-  const names = [
-    "All schemes|सभी योजनाएँ|सर्व योजना|બધી યોજનાઓ",
-    "Potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ",
-    "More details needed|अधिक जानकारी|अधिक माहिती|વધુ માહિતી",
-  ];
+    [query, Q] = useState("");
+  const results = assessment(f, extras).matches.filter((row) =>
+    t(row.title).toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <section className="directory">
       <h1>{t("Schemes|योजनाएँ|योजना|યોજનાઓ")}</h1>
@@ -53,17 +44,6 @@ export function Schemes({
             placeholder={t("Search schemes|योजनाएँ खोजें|योजना शोधा|યોજના શોધો")}
           />
         </label>
-        <select
-          aria-label="Filter"
-          value={filter}
-          onChange={(e) => set(e.target.value)}
-        >
-          {["all", "possible", "missing", "excluded", "review"].map((v, i) => (
-            <option key={v} value={v}>
-              {t(names[i] || statuses[v])}
-            </option>
-          ))}
-        </select>
       </div>
       <div className="listing">
         {results.map((r: any) => {
@@ -124,7 +104,7 @@ export function Schemes({
         {!results.length && (
           <p>
             {t(
-              "No schemes found. Try a different filter.|कोई योजना नहीं मिली।|योजना आढळली नाही.|યોજના મળી નથી.",
+              "No matches found. Check your answers or search term.|कोई योजना नहीं मिली।|योजना आढळली नाही.|યોજના મળી નથી.",
             )}
           </p>
         )}

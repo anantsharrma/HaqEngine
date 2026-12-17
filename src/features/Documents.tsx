@@ -1,0 +1,82 @@
+import React, { useState } from "react";
+import {
+  requirements,
+  description,
+  checkEvidence,
+  type Evidence,
+} from "../services/evidence";
+import { extract } from "../documents";
+import { translate } from "../rules";
+function Check({ kind, l }: { kind: Evidence; l: number }) {
+  const [result, set] = useState(""),
+    t = translate(l);
+  return (
+    <div className="proofRow">
+      <label>
+        {description(kind)}
+        <input
+          type="file"
+          disabled={result === "…"}
+          accept="application/pdf,image/jpeg,image/png"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            set("…");
+            try {
+              set(
+                checkEvidence(kind, await extract(file))
+                  ? t(
+                      "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                    )
+                  : t(
+                      "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
+                    ),
+              );
+            } catch {
+              set(
+                t(
+                  "Unreadable or unsupported file|फ़ाइल नहीं पढ़ सके|फाइल वाचता आली नाही|ફાઇલ વાંચી શકાઈ નથી",
+                ),
+              );
+            }
+          }}
+        />
+      </label>
+      <small role="status">{result}</small>
+    </div>
+  );
+}
+export function Documents({
+  matches,
+  l,
+}: {
+  matches: { i: number; url: string; title: string }[];
+  l: number;
+}) {
+  const t = translate(l);
+  return (
+    <section className="panel documentReview">
+      <h2>{t("Check your documents|दस्तावेज़ जाँचें|कागदपत्रे तपासा|દસ્તાવેજ તપાસો")}</h2>
+      <p>
+        {t(
+          "Local check only · PDF, JPEG or PNG up to 8 MB. We look for text on page one. This cannot verify authenticity, signatures or official acceptance. Confirm requirements with the issuer.|जाँच इसी डिवाइस पर, केवल पहले पृष्ठ की है। यह आधिकारिक सत्यापन नहीं है।|तपासणी उपकरणावर पहिल्या पानाची होते. हे अधिकृत सत्यापन नाही.|પહેલા પાનાની સ્થાનિક તપાસ. આ સત્તાવાર ચકાસણી નથી.",
+        )}
+      </p>
+      {matches.map((m) => (
+        <details key={m.url} open={matches.length === 1}>
+          <summary>{t(m.title)}</summary>
+          {requirements[m.i]?.map((kind) => (
+            <Check kind={kind} l={l} key={kind} />
+          ))}
+          <a href={m.url} target="_blank" rel="noreferrer">
+            {t(
+              "Check requirements and apply with the provider|आधिकारिक प्रक्रिया देखें|अधिकृत प्रक्रिया पहा|સત્તાવાર પ્રક્રિયા જુઓ",
+            )}{" "}
+            ↗
+          </a>
+        </details>
+      ))}
+    </section>
+  );
+}

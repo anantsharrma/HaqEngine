@@ -6,10 +6,12 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
-import { Account, Tracking } from "./features/Account";
+import { Documents } from "./features/Documents";
+import { Tracking } from "./features/Tracking";
+import { Account } from "./features/Account";
 import { Staff } from "./features/Staff";
 import { Interview } from "./features/Interview";
-import { screen, questions } from "./services/catalog";
+import { assessment } from "./services/catalog";
 import { api } from "./services/api";
 const worker = import.meta.env.MODE === "worker";
 import React, { useState as state } from "react";
@@ -65,7 +67,6 @@ const statuses: Record<string, string> = {
 function App({ user, update }: { user: any; update: (x: any) => void }) {
   const [l, L] = state(Number(localStorage.lang) || 0),
     t = translate(l),
-    [matchesOnly, filterMatches] = state(false),
     [skip, K] = state<string[]>([]),
     [tab, T] = state(location.hash === "#alerts" ? 2 : 0),
     [id, I] = state(-1),
@@ -75,6 +76,71 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     [draft, D] = state<Facts | null>(null),
     [rec, R] = state<any>(),
     [session, reset] = state(0);
+  const { matches, complete } = assessment(f, user?.extras);
+  const unread =
+    user?.profile?.inbox?.filter(
+      (item: any) =>
+        item.at > (user.seen || 0) && matches.some((m) => m.url === item.url),
+    ).length || 0;
+  const changed =
+    user?.profile && JSON.stringify(f) !== JSON.stringify(user.profile.facts);
+  const [syncError, setSyncError] = state("");
+  const [saving, setSaving] = state(false);
+  async function sync() {
+    setSaving(true);
+    setSyncError("");
+    try {
+      const data = await api("save", { facts: f }, user.token);
+      update((prev: any) =>
+        prev?.token === user.token ? { ...prev, ...data, profile: data } : prev,
+      );
+      if (id >= 0) go(3);
+    } catch (e) {
+      setSyncError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  React.useEffect(() => {
+    if (tab !== 2 || !unread || !user?.token) return;
+    const seen = user.checked;
+    api("seen", { seen }, user.token)
+      .then(() =>
+        update((prev: any) =>
+          prev?.token === user.token ? { ...prev, seen } : prev,
+        ),
+      )
+      .catch(() => {});
+  }, [tab, unread, user?.checked]);
+  React.useEffect(() => {
+    if (!user?.token || !user.checked) return;
+    let cancelled = false;
+    async function refresh() {
+      if (document.hidden) return;
+      try {
+        const result = await api(
+          "updates",
+          { checked: user.checked },
+          user.token,
+        );
+        if (!cancelled && result.changed)
+          update((prev: any) =>
+            prev?.token === user.token && prev.checked < result.checked
+              ? { ...prev, ...result }
+              : prev,
+          );
+      } catch {
+        /* Offline sessions keep the last confirmed results. */
+      }
+    }
+    const interval = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user?.token, user?.checked]);
   const menu = React.useRef<HTMLDetailsElement>(null);
   React.useEffect(() => {
     function outside(e: Event) {
@@ -109,7 +175,6 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     );
   };
   function go(n: number, i = -1) {
-    filterMatches(false);
     rec?.abort();
     R(null);
     window.speechSynthesis?.cancel();
@@ -192,6 +257,9 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                 >
                   <Icon size={18} />
                   {t(tabs[i])}
+                  {i === 2 && unread > 0 && (
+                    <span className="count">{unread}</span>
+                  )}
                 </button>
               );
             })}
@@ -303,9 +371,38 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
           (id >= 0 || tab === 1 || tab === 2 ? "compact" : "")
         }
       >
-        {worker && tab === 3 && (
+        {user?.notified === false && (
+          <p role="alert">
+            Signed in. We could not deliver the sign-in notice.
+          </p>
+        )}
+        {worker && changed && f.age && tab !== 2 && (
+          <div className="updateBar">
+            <span>
+              {syncError ||
+                t(
+                  "Monitoring uses your saved answers.|पुराने उत्तर सहेजे हैं।|जतन केलेली उत्तरे वापरली जातील.|સાચવેલા જવાબો વપરાય છે.",
+                )}
+            </span>
+            <button className="chip" disabled={saving} onClick={sync}>
+              {t("Update saved answers|उत्तर सहेजें|उत्तरे जतन करा|જવાબ સાચવો")}
+            </button>
+          </div>
+        )}
+        {worker && (tab === 1 || tab === 3) && !complete && (
+          <section className="panel">
+            <h2>
+              {t(
+                "Complete your eligibility check first|पहले पात्रता जाँच पूरी करें|आधी पात्रता तपासा|પહેલાં પાત્રતા તપાસો",
+              )}
+            </h2>
+            <button className="primary" onClick={() => go(0)}>
+              {t(tabs[0])} →
+            </button>
+          </section>
+        )}
+        {worker && tab === 3 && complete && (
           <Schemes
-            matchesOnly={matchesOnly}
             f={f}
             l={l}
             extras={user.extras}
@@ -322,10 +419,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                 f={f}
                 save={F}
                 l={l}
-                go={(n, matches) => {
-                  go(n);
-                  filterMatches(!!matches);
-                }}
+                go={go}
                 skip={skip}
                 K={K}
               />
@@ -578,7 +672,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
               })}
             </section>
             <div className="row">
-              {!id && (
+              {!id && (!worker || a.status === "possible") && (
                 <button className="primary" onClick={() => go(1)}>
                   {t(tabs[1])}
                   <ArrowRight />
@@ -590,7 +684,19 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
             </div>
           </>
         )}
-        {tab === 1 && (
+        {worker &&
+          tab === 1 &&
+          complete &&
+          (matches.length ? (
+            <Documents matches={matches} l={l} />
+          ) : (
+            <p>
+              {t(
+                "No documents needed yet|अभी दस्तावेज़ आवश्यक नहीं|सध्या कागदपत्रांची गरज नाही|હાલ દસ્તાવેજોની જરૂર નથી",
+              )}
+            </p>
+          ))}
+        {tab === 1 && (!worker || matches.some((m) => m.i === 0)) && (
           <Docs
             key={session}
             t={t}

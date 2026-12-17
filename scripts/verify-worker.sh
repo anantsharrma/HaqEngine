@@ -9,3 +9,4 @@ trap 'kill "$pid" 2>/dev/null || true; rm -f .env' EXIT
 curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8794/ >/dev/null
 node --env-file=.env "$root/tests/http/worker_api.mjs"
 python "$root/tests/worker_smoke.py"
+python "$root/tests/conversation.py"

@@ -1,14 +1,12 @@
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { cycle, directory, gates } from "../config.js";
-import { screen, valid } from "../../src/services/catalog.ts";
+import { assessment, valid } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
 import { b64, security, digest } from "./security.js";
 import { portals } from "../../src/rules.ts";
 export function reviewed(db) {
   return db
-    .run(
-      "SELECT * FROM candidates WHERE rules IS NOT NULL ORDER BY url LIMIT 50",
-    )
+    .run("SELECT * FROM candidates WHERE rules IS NOT NULL ORDER BY url")
     .map((r) => ({ ...r, rules: JSON.parse(r.rules) }));
 }
 export async function discover(db) {
@@ -20,7 +18,7 @@ export async function discover(db) {
     "https://financialservices.gov.in/pmjjby",
     ...reviewed(db)
       .map((x) => x.url)
-      .slice(0, 10),
+      .slice(0, 30),
   ]) {
     try {
       const response = await fetch(url, {
@@ -170,17 +168,22 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
     ? await sec.open(row.id, row.vault)
     : { matches: [], inbox: [] };
   const f = facts ?? prev.facts;
-  const results = screen(f, reviewed(db)).filter(
-    (r) => r.status === "possible",
-  );
+  const { matches: results, complete } = assessment(f, reviewed(db));
   const matches = results.map((r) => r.url + "#" + r.rev);
   const fresh = results
     .filter((r, i) => !prev.matches.includes(matches[i]))
     .map((r) => ({ title: r.title, url: r.url, at: now }));
+  const retained = new Map(prev.inbox.map((item) => [item.url, item]));
+  const current = results.flatMap((r) =>
+    retained.has(r.url) && !fresh.some((item) => item.url === r.url)
+      ? [retained.get(r.url)]
+      : [],
+  );
   const data = {
     facts: f,
+    complete,
     matches,
-    inbox: [...fresh, ...prev.inbox].slice(0, 20),
+    inbox: [...fresh, ...current].sort((a, b) => b.at - a.at).slice(0, 20),
   };
   const encrypted = await sec.seal(row.id, data);
   const updated = db.run(
@@ -188,7 +191,7 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
     encrypted,
     now,
     now + cycle,
-    fresh.length,
+    facts == null && row.due <= now ? 1 : fresh.length,
     row.id,
     row.vault,
   );
@@ -198,6 +201,8 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
 export async function tick(db, env) {
   const sec = security(env),
     now = Date.now();
+  db.run("DELETE FROM challenges WHERE expires<=?", now);
+  db.run("DELETE FROM limits WHERE expires<=?", now);
   db.run("DELETE FROM sessions WHERE expires<=?", now);
   if (now - Number(db.get("last") || 0) >= cycle) await discover(db);
   for (const row of db.run(

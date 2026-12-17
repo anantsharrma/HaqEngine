@@ -36,7 +36,14 @@ function demo() {
   return { db, req, env };
 }
 const credentials = { alias: "demos", proof: "a".repeat(64) };
-const facts = { age: "40", family: "4", bank: "1", debit: "1", resident: "1" };
+const facts = {
+  woman: "0",
+  age: "40",
+  family: "4",
+  bank: "1",
+  debit: "1",
+  resident: "1",
+};
 test("profiles encrypted, authentication, separation and deletion", async () => {
   const { db, req } = demo();
   const { token } = await req("register", credentials);
@@ -213,5 +220,136 @@ test("public summaries require staff approval to access and never use client tex
       )
     ).summary,
     "Public draft",
+  );
+});
+test("email challenges bind address, expire, resist replay and never store recipient or raw code", async (t) => {
+  const { env, db, req } = demo();
+  const email = "person@example.org";
+  await assert.rejects(req("email/start", { email }), { code: 503 });
+  Object.assign(env, {
+    EMAIL_FROM: "sender@example.com",
+    RESEND_API_KEY: "fake",
+  });
+  const out = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    out.push(JSON.parse(options.body));
+    return Response.json({ id: "accepted" });
+  });
+  await assert.rejects(
+    req("email/start", { email: "a@example.org\nBcc:foo@example.net" }),
+    { code: 400 },
+  );
+  const { challenge } = await req("email/start", { email });
+  const code = out[0].text.match(/\b\d{8}\b/)[0];
+  const row = JSON.stringify(db.run("SELECT * FROM challenges"));
+  assert(!row.includes(email) && !row.includes(code));
+  await assert.rejects(req("email/start", { email }), { code: 429 });
+  await assert.rejects(
+    req("email/verify", { email: "other@example.org", code, challenge }),
+    { code: 401 },
+  );
+  const data = await req("email/verify", { email, code, challenge });
+  assert(data.token && data.notified);
+  assert.match(out[1].html, /Open Alerts/);
+  assert.match(out[1].text, /72 hours/);
+  assert(!out[1].html.includes(data.token));
+  await assert.rejects(req("email/verify", { email, code, challenge }), {
+    code: 401,
+  });
+  assert.equal(db.run("SELECT * FROM challenges").length, 0);
+});
+test("expired or exhausted codes cannot create an account", async (t) => {
+  const { env, db, req } = demo();
+  Object.assign(env, {
+    EMAIL_FROM: "sender@example.com",
+    RESEND_API_KEY: "fake",
+  });
+  let code;
+  t.mock.method(globalThis, "fetch", async (_, o) => {
+    code = JSON.parse(o.body).text.match(/\b\d{8}\b/)[0];
+    return Response.json({});
+  });
+  for (const reason of ["expires=0", "attempts=5"]) {
+    const email = reason.startsWith("e")
+      ? "expired@example.org"
+      : "locked@example.org";
+    const { challenge } = await req("email/start", { email });
+    db.run("UPDATE challenges SET " + reason);
+    await assert.rejects(req("email/verify", { challenge, code, email }), {
+      code: 401,
+    });
+  }
+  assert.equal(db.run("SELECT * FROM accounts").length, 0);
+});
+test("Sarvam supports all four languages, authenticated audio only", async (t) => {
+  const { env, req } = demo();
+  const { token } = await req("register", credentials);
+  env.SARVAM_API_KEY = "test";
+  const audio = btoa("fake audio sample");
+  await assert.rejects(req("speech", {}), { code: 401 });
+  await assert.rejects(
+    req("speech", { audio, lang: 1, mime: "application/pdf" }, token),
+    { code: 400 },
+  );
+  const locales = [];
+  t.mock.method(globalThis, "fetch", async (url, o) => {
+    assert.equal(url, "https://api.sarvam.ai/speech-to-text");
+    assert.equal(o.body.get("file").type, "audio/webm");
+    assert(!o.body.has("facts"));
+    locales.push(o.body.get("language_code"));
+    return Response.json({ transcript: "मैं ६५ साल का हूँ" });
+  });
+  for (let lang = 0; lang < 4; lang++)
+    assert.equal(
+      (await req("speech", { audio, lang, mime: "audio/webm" }, token))
+        .transcript,
+      "मैं ६५ साल का हूँ",
+    );
+  assert.deepEqual(locales, ["en-IN", "hi-IN", "mr-IN", "gu-IN"]);
+});
+test("completion gate, read receipts and storage pruning follow confirmed answers", async () => {
+  const { db, req } = demo();
+  const { token } = await req("register", credentials);
+  const partial = await req(
+    "save",
+    { facts: { age: "40", bank: "1", debit: "1" } },
+    token,
+  );
+  assert(!partial.complete);
+  assert.deepEqual(partial.matches, []);
+  const saved = await req("save", { facts }, token);
+  assert.equal(saved.inbox.length, 2);
+  await req("seen", { seen: saved.checked }, token);
+  const changed = await req("save", { facts: { ...facts, bank: "0" } }, token);
+  assert.deepEqual(changed.matches, []);
+  assert.deepEqual(changed.inbox, []);
+  const again = await req("login", credentials);
+  assert.equal(again.seen, saved.checked);
+  assert.deepEqual(again.profile.inbox, []);
+  await req("delete", {}, again.token);
+  assert.deepEqual(db.run("SELECT * FROM receipts"), []);
+});
+test("speech output only uses public localized prompts", async (t) => {
+  const { req, env } = demo();
+  env.SARVAM_API_KEY = "test";
+  const { token } = await req("register", credentials);
+  await assert.rejects(req("read", { field: "freeform", lang: 1 }, token), {
+    code: 400,
+  });
+  t.mock.method(globalThis, "fetch", async (_, o) => {
+    assert.equal(JSON.parse(o.body).language_code, "hi-IN");
+    assert(!o.body.includes("not-for-tts"));
+    return Response.json({ audios: ["UklGRg=="] });
+  });
+  assert.equal(
+    (
+      await req(
+        "read",
+        { field: "situation", lang: 1, text: "not-for-tts" },
+        token,
+      )
+    ).audio,
+    "UklGRg==",
   );
 });

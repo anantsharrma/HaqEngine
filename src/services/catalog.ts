@@ -38,7 +38,12 @@ export type Extra = {
   rev: number;
 };
 export function screen(f: Facts, extras: Extra[] = []) {
-  const rows = schemes.map((title, i) => ({
+  const rows: Array<
+    Pick<Extra, "title" | "url" | "rev"> & {
+      status: string;
+      rules?: Extra["rules"];
+    }
+  > = schemes.map((title, i) => ({
     title,
     url: portals[i],
     status: assess(f, i).status,
@@ -75,4 +80,25 @@ export function screen(f: Facts, extras: Extra[] = []) {
     });
   }
   return rows;
+}
+
+// One decision path for the browser, scheduled scans and server-side checks.
+export function assessment(f: Facts, extras: Extra[] = []) {
+  const rows = screen(f, extras).map((row, i) => ({ ...row, i }));
+  const needed = new Set<string>();
+  for (const row of rows) {
+    if (row.status !== "missing") continue;
+    if (row.i < 2)
+      for (const item of assess(f, row.i).missing) needed.add(item.key);
+    else
+      for (const key of Object.keys(row.rules || {}))
+        if (!valid(key, f[key])) needed.add(key);
+  }
+  const complete = needed.size === 0;
+  return {
+    needed: [...needed],
+    complete,
+    matches: complete ? rows.filter((r) => r.status === "possible") : [],
+    manual: complete && rows.some((r) => r.status === "review"),
+  };
 }

@@ -15,6 +15,9 @@ on:
       ADMIN_TOKEN: {required: true}
       VAPID_CONTACT: {required: true}
       GEMINI_API_KEY: {required: true}
+      RESEND_API_KEY: {required: false}
+      EMAIL_FROM: {required: false}
+      SARVAM_API_KEY: {required: false}
 permissions:
   contents: read
 concurrency:
@@ -67,6 +70,9 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           VAPID_CONTACT: ${{ secrets.VAPID_CONTACT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -74,7 +80,7 @@ jobs:
           bindings=$(mktemp --suffix=.json)
           trap 'rm -f "$bindings"' EXIT
           node scripts/bindings.mjs "$bindings"
-          unset PROFILE_KEY ADMIN_TOKEN VAPID_CONTACT GEMINI_API_KEY
+          unset PROFILE_KEY ADMIN_TOKEN VAPID_CONTACT GEMINI_API_KEY RESEND_API_KEY EMAIL_FROM SARVAM_API_KEY
           cd "$RUNNER_TEMP/release"
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$bindings" --message "$GITHUB_SHA" 2>&1 | tee "$RUNNER_TEMP/result.log"
       - name: Check public revision and home page
@@ -92,3 +98,9 @@ jobs:
           done
           echo 'Deployment returned but live verification failed. Check Cloudflare before retrying.'
           exit 1
+      - name: Synthetic voice and AI checks
+        if: steps.head.outputs.current == 'true' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[provider-check]'))
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: node scripts/providers.mjs

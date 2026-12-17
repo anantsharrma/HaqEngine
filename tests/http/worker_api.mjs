@@ -70,10 +70,16 @@ await post(
   400,
   token,
 );
-const facts = { age: "40", bank: "1", debit: "1" };
+const facts = { woman: "0", age: "40", bank: "1", debit: "1" };
 const saved = await post("save", { facts }, 200, token);
 assert.equal(saved.due - saved.checked, 72 * 3600000);
 assert.equal(saved.inbox.length, 2);
+assert.equal((await post("updates", { checked: 0 }, 200, token)).changed, true);
+assert.equal(
+  (await post("updates", { checked: saved.checked }, 200, token)).changed,
+  false,
+);
+await post("seen", { seen: saved.checked }, 200, token);
 assert.deepEqual((await post("rescan", {}, 200, token)).inbox, saved.inbox);
 await post("logout", {}, 200, token);
 await post("rescan", {}, 401, token);
@@ -82,3 +88,6 @@ assert.deepEqual(user.profile.facts, facts);
 await post("delete", {}, 200, user.token);
 await post("login", account, 401);
 console.log("Worker HTTP contracts and account isolation passed");
+assert.equal((await post("email/status", {}, 200)).enabled, false);
+await post("email/start", { email: "test@example.org" }, 503);
+for (const path of ["read", "speech", "seen"]) await post(path, {}, 401);

@@ -96,3 +96,6 @@ jobs:
       ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       VAPID_CONTACT: ${{ secrets.VAPID_CONTACT }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}

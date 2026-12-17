@@ -943,3 +943,58 @@ input::file-selector-button {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.count {
+  border-radius: 12px;
+  min-width: 18px;
+  color: #fff;
+  background: #2246c7;
+  font-size: 11px;
+  padding: 2px 5px;
+}
+.updateBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.documentReview details {
+  border-top: 1px solid #e2e6ed;
+  padding: 18px 0;
+}
+.documentReview summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.documentReview p,
+.proofRow {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--sub);
+}
+.proofRow {
+  margin: 16px 0;
+}
+.proofRow input {
+  height: auto;
+  margin-top: 5px;
+  padding: 10px;
+}
+.access .secondary {
+  margin-top: 10px;
+}
+.interview .options {
+  gap: 8px;
+}
+nav button {
+  position: relative;
+}
+@media (max-width: 760px) {
+  .count {
+    position: absolute;
+    right: 12%;
+    top: 1px;
+  }
+}

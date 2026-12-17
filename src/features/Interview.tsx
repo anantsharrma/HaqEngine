@@ -1,8 +1,11 @@
+import { questionText } from "../services/prompts";
+import { CloudMic } from "./CloudMic";
+import { assessment } from "../services/catalog";
 import React, { useEffect, useRef, useState } from "react";
 import { Mic, Volume2, ArrowRight } from "lucide-react";
-import { questions, valid, numeric, screen } from "../services/catalog";
+import { questions, valid, numeric } from "../services/catalog";
 import { api } from "../services/api";
-import { type Facts, langs, translate, assess, sample } from "../rules";
+import { type Facts, langs, translate } from "../rules";
 import { parse, answer, listen, speak } from "../voice";
 export function Interview({
   f,
@@ -15,7 +18,7 @@ export function Interview({
 }: {
   skip: string[];
   K: (keys: string[]) => void;
-  go: (n: number, matches?: boolean) => void;
+  go: (n: number) => void;
   f: Facts;
   save: (f: Facts) => void;
   user: any;
@@ -29,41 +32,33 @@ export function Interview({
     [reading, R] = useState(false),
     [listening, L] = useState(false);
   const mic = useRef<any>(null);
-  const keys = [
-    ...new Set([
-      "age",
-      "family",
-      "children",
-      "woman",
-      "resident",
-      "lpg",
-      "bank",
-      "debit",
-      ...[0, 1].flatMap((i) => {
-        const a = assess(f, i);
-        return a.status === "excluded" ? [] : a.missing.map((x) => x.key);
-      }),
-      ...(user.extras || []).flatMap((x: any) => Object.keys(x.rules)),
-    ]),
-  ];
-  const key = keys.find((k) => !valid(k, f[k]) && !skip.includes(k));
+  const { needed, complete, matches, manual } = assessment(f, user.extras);
+  const [suggested, suggest] = useState("");
+  const [guided, guide] = useState(false);
+  const [turns, history] = useState<Array<{ question: string; reply: string }>>(
+    [],
+  );
+  const opening = !guided && !Object.keys(f).length;
+  const keys = [...Object.keys(f), ...needed];
+  const remaining = needed.filter((k) => !skip.includes(k));
+  const key = opening
+    ? "situation"
+    : remaining.includes(suggested)
+      ? suggested
+      : remaining[0];
   const label = (k: string) => t(questions[k as keyof typeof questions]);
-  const intro: Record<string, string> = {
-    age: "How old are you?|आपकी उम्र कितनी है?|तुमचे वय किती आहे?|તમારી ઉંમર કેટલી છે?",
-    woman:
-      "Is the applicant a woman?|क्या आवेदक महिला हैं?|अर्जदार महिला आहे का?|અરજદાર મહિલા છે?",
-    resident:
-      "Do you live in Haryana and have Haryana domicile?|क्या आप हरियाणा में रहते हैं और वहाँ के मूल निवासी हैं?|तुम्ही हरियाणात राहता आणि तिथले अधिवासी आहात का?|શું તમે હરિયાણામાં રહો છો અને ત્યાંના મૂળ નિવાસી છો?",
-    lpg: "Does anyone in your household already have an LPG connection?|क्या आपके परिवार में किसी के पास LPG कनेक्शन है?|घरी कुणाकडे LPG जोडणी आहे का?|ઘરમાં કોઈની પાસે LPG કનેક્શન છે?",
-    annual:
-      "What is your total yearly income including your spouse’s income?|आपकी और जीवनसाथी की कुल सालाना आय क्या है?|जोडीदारासह वार्षिक उत्पन्न किती आहे?|જીવનસાથી સાથે તમારી વાર્ષિક આવક કેટલી છે?",
-  };
   const title = key
-    ? t(intro[key] || label(key))
-    : t(
-        "Your screening is complete|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
-      );
-  const binary = key && !numeric.includes(key);
+    ? questionText(key, l)
+    : !complete
+      ? t(
+          "Return to skipped questions|छोड़े सवाल पूरे करें|वगळलेले प्रश्न पूर्ण करा|છોડેલા પ્રશ્નો પૂરા કરો",
+        )
+      : matches.length
+        ? t("Let’s check your documents|दस्तावेज़ जाँचें|कागदपत्रे तपासूया|દસ્તાવેજ તપાસો")
+        : t(
+            "Your screening is complete|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
+          );
+  const binary = key && !opening && !numeric.includes(key);
   const yes = t("Yes|हाँ|होय|હા"),
     no = t("No|नहीं|नाही|ના");
   const value = (k: string, v: string) =>
@@ -74,12 +69,35 @@ export function Interview({
   const unavailable = t(
     "Local voice unavailable. Please type.|आवाज़ उपलब्ध नहीं। लिखें।|आवाज उपलब्ध नाही. लिहा.|અવાજ ઉપલબ્ધ નથી. લખો.",
   );
+  const player = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
-    if (reading && key && !speak(title, langs[l])) {
+    if (!reading || !key) return;
+    if (speak(title, langs[l])) return () => window.speechSynthesis?.cancel();
+    if (!user.cloudVoice) {
       M(unavailable);
       R(false);
+      return;
     }
-  }, [title, reading]);
+    let cancelled = false;
+    api("read", { field: key, lang: l }, user.token)
+      .then(async ({ audio }) => {
+        if (cancelled) return;
+        const sound = new Audio("data:audio/wav;base64," + audio);
+        player.current = sound;
+        await sound.play();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          M(unavailable);
+          R(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      player.current?.pause();
+      player.current = null;
+    };
+  }, [title, reading, l, key]);
   useEffect(
     () => () => {
       if (mic.current) {
@@ -91,6 +109,7 @@ export function Interview({
     [],
   );
   function dictate() {
+    player.current?.pause();
     if (mic.current) {
       mic.current.stop();
       return;
@@ -122,37 +141,45 @@ export function Interview({
       M(t("Check dependent count|आश्रितों की संख्या जाँचें|संख्या तपासा|સંખ્યા તપાસો"));
       return;
     }
+    history((prev) => [
+      ...prev.slice(-3),
+      { question: title, reply: s || value(key, data[key]) },
+    ]);
     save(next);
     D({});
     S("");
     M("");
   }
-  async function review(ai = false) {
-    if (!key) return;
+  async function review(
+    ai = !!user.ai && (!key || opening || answer(s, !!binary) === undefined),
+  ) {
+    if (!key || busy) return;
     M("");
     B(true);
     try {
       let found: Facts = {};
+
+      if (ai)
+        ai = confirm(
+          t(
+            "Use Gemini to interpret this reply and the remaining question topics? Cancel for local parsing. Omit names and IDs.|Gemini को उत्तर और शेष विषय भेजें?|Gemini ला उत्तर व उरलेले विषय पाठवावेत?|Gemini ને જવાબ અને બાકી વિષયો મોકલવા?",
+          ),
+        );
       if (ai) {
-        if (
-          !confirm(
-            t(
-              "Send this reply and question type to Gemini? Omit names, IDs and contacts.|केवल यह काल्पनिक संदेश और सवाल का प्रकार Gemini को भेजें? नाम या पहचान न लिखें।|काल्पनिक संदेश व प्रश्न प्रकार Gemini ला पाठवू?|કાલ્પનિક સંદેશ અને પ્રશ્નનો પ્રકાર Gemini ને મોકલવો છે?",
-            ),
-          )
-        )
-          return;
         const data = await api(
           "assistant",
-          { message: s, lang: l, field: key },
+          { message: s, lang: l, field: key, topics: needed },
           user.token,
         );
+        suggest(data.nextTopic || "");
         found = data.facts;
+        if (!Object.keys(found).length) guide(true);
         M(data.clarification || "");
       } else {
+        if (opening) guide(true);
         found = parse(s);
         const direct = answer(s, !!binary);
-        if (direct !== undefined) found[key] = direct;
+        if (direct !== undefined) found[opening ? "age" : key] = direct;
       }
       found = Object.fromEntries(
         Object.entries(found).filter(([k, v]) => valid(k, v)),
@@ -165,6 +192,12 @@ export function Interview({
           ),
         );
     } catch {
+      guide(true);
+      D(
+        Object.fromEntries(
+          Object.entries(parse(s)).filter(([k, v]) => valid(k, v)),
+        ),
+      );
       M(
         t(
           "Use guided input for now.|अभी सीधे उत्तर दें।|सध्या थेट उत्तर द्या.|હમણાં સીધો જવાબ આપો.",
@@ -174,26 +207,25 @@ export function Interview({
       B(false);
     }
   }
-  const matched = screen(f, user.extras).filter(
-    (a) => a.status === "possible",
-  ).length;
   return (
     <div className="checkPage">
       <h1>{t("Eligibility check|पात्रता जाँच|पात्रता तपासणी|પાત્રતા તપાસ")}</h1>
       <p className="lead">
         {t(
-          "Answer a few questions to find schemes that fit your household.|परिवार की योजनाएँ खोजने के लिए कुछ सवालों के जवाब दें।|कुटुंबासाठी योजना शोधण्यासाठी प्रश्नांची उत्तरे द्या.|પરિવાર માટે યોજનાઓ શોધવા થોડા જવાબ આપો.",
+          "Speak or type in your language. Leave out names, ID numbers and contact details.|परिवार की योजनाएँ खोजने के लिए कुछ सवालों के जवाब दें।|कुटुंबासाठी योजना शोधण्यासाठी प्रश्नांची उत्तरे द्या.|પરિવાર માટે યોજનાઓ શોધવા થોડા જવાબ આપો.",
         )}
       </p>
       <div className="workgrid">
         <section className="panel interview">
           <div className="row">
             <small>
-              {key
-                ? t("Question|प्रश्न|प्रश्न|પ્રશ્ન") +
-                  " " +
-                  String(keys.indexOf(key) + 1).padStart(2, "0")
-                : t("Summary|सारांश|सारांश|સારાંશ")}
+              {opening
+                ? t("Start here|शुरू करें|सुरू करा|શરૂ કરો")
+                : key
+                  ? t("Question|प्रश्न|प्रश्न|પ્રશ્ન") +
+                    " " +
+                    String(keys.indexOf(key) + 1).padStart(2, "0")
+                  : t("Summary|सारांश|सारांश|સારાંશ")}
             </small>
             <button
               className="chip"
@@ -207,6 +239,18 @@ export function Interview({
               {reading ? t("Mute|बंद|बंद|બંધ") : t("Read aloud|सुनें|ऐका|સાંભળો")}
             </button>
           </div>
+          {turns.length > 0 && (
+            <details className="why">
+              <summary>{t("Conversation|बातचीत|संवाद|વાતચીત")}</summary>
+              {turns.map((turn, i) => (
+                <p key={i}>
+                  {turn.question}
+                  <br />
+                  <strong>{turn.reply}</strong>
+                </p>
+              ))}
+            </details>
+          )}
           <progress
             value={keys.filter((k) => valid(k, f[k])).length}
             max={keys.length}
@@ -217,27 +261,6 @@ export function Interview({
           </div>
           {key && (
             <>
-              <details className="why">
-                <summary>
-                  {t("Why ask this?|यह क्यों पूछते हैं?|हे का विचारता?|આ કેમ પૂછો છો?")}
-                </summary>
-                <p>
-                  {["family", "children"].includes(key)
-                    ? t(
-                        "This describes your household. Skip if you prefer. It does not decide the four built-in matches.|परिवार की जानकारी वैकल्पिक है। इससे चार योजनाओं का निर्णय नहीं होता।|कुटुंबाची माहिती ऐच्छिक आहे. चार योजनांचे निकाल बदलत नाहीत.|પરિવારની માહિતી વૈકલ્પિક છે. ચાર યોજનાઓનો નિર્ણય બદલાતો નથી.",
-                      )
-                    : screen({}, user.extras)
-                        .filter((r: any, i) =>
-                          i < 2
-                            ? assess({ pension: "1" }, i).rows.some(
-                                (x) => x.key === key,
-                              )
-                            : Object.hasOwn(r.rules, key),
-                        )
-                        .map((x) => t(x.title))
-                        .join(" · ")}
-                </p>
-              </details>
               <div className="row">
                 {binary &&
                   [yes, no].map((x, i) => (
@@ -270,6 +293,7 @@ export function Interview({
                 />
                 <button
                   aria-label="Microphone"
+                  disabled={busy}
                   className="chip"
                   onClick={dictate}
                 >
@@ -288,21 +312,32 @@ export function Interview({
                 <button
                   disabled={busy}
                   onClick={() => {
-                    K([...skip, key]);
+                    if (opening) guide(true);
+                    else K([...skip, key]);
                     D({});
                     S("");
                     M("");
                   }}
                 >
-                  {t("Skip for now|अभी छोड़ें|आत्ता वगळा|હમણાં છોડો")} →
+                  {opening
+                    ? t(
+                        "Guide me step by step|एक-एक सवाल पूछें|एकेक प्रश्न विचारा|એક એક પ્રશ્ન પૂછો",
+                      )
+                    : t("Skip for now|अभी छोड़ें|आत्ता वगळा|હમણાં છોડો")}{" "}
+                  →
                 </button>
-                {user.ai && (
-                  <button
-                    disabled={busy || !s.trim()}
-                    onClick={() => review(true)}
-                  >
-                    {t("Use Gemini|Gemini से समझें|Gemini वापरा|Gemini વાપરો")}
-                  </button>
+                {user.cloudVoice && (
+                  <CloudMic
+                    key={l + key}
+                    onStart={() => player.current?.pause()}
+                    l={l}
+                    token={user.token}
+                    reply={(v) => {
+                      S(v);
+                      D({});
+                      M("");
+                    }}
+                  />
                 )}
               </div>
               <p role="status">{busy ? "…" : msg}</p>
@@ -320,7 +355,15 @@ export function Interview({
               )}
             </>
           )}
-          {!key && (
+          {complete && manual && (
+            <p>Some answers require departmental review.</p>
+          )}
+          {complete && !!matches.length && (
+            <button className="chip" onClick={() => go(1)}>
+              {t("Check documents|दस्तावेज़ जाँचें|कागदपत्रे तपासा|દસ્તાવેજ તપાસો")}
+            </button>
+          )}
+          {complete && (
             <button className="primary" onClick={() => go(3)}>
               {t("View schemes|योजनाएँ देखें|योजना पाहा|યોજનાઓ જુઓ")}{" "}
               <ArrowRight size={17} />
@@ -335,18 +378,22 @@ export function Interview({
         </section>
         <aside className="overview">
           <h3>{t("Your progress|आपकी प्रगति|तुमची प्रगती|તમારી પ્રગતિ")}</h3>
-          <div className="stats">
-            <button onClick={() => go(3, true)}>
-              <strong>{matched}</strong>
-              {t("Potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
-              <ArrowRight size={16} />
-            </button>
-            <button onClick={() => go(3)}>
-              <strong>{screen(f, user.extras).length}</strong>
-              {t("All schemes|सभी योजनाएँ|सर्व योजना|બધી યોજનાઓ")}
-              <ArrowRight size={16} />
-            </button>
-          </div>
+          {complete ? (
+            <div className="stats">
+              <button onClick={() => go(3)}>
+                <strong>{matches.length}</strong>
+                {t("Potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          ) : (
+            <p>
+              {Object.keys(f).length}{" "}
+              {t(
+                "answers confirmed · Finish to see matches|उत्तर मिले · जाँच पूरी करें|उत्तरे मिळाली · तपासणी पूर्ण करा|જવાબો મળ્યા · તપાસ પૂર્ણ કરો",
+              )}
+            </p>
+          )}
           {!!Object.keys(f).length && (
             <details>
               <summary>
@@ -363,6 +410,7 @@ export function Interview({
                       onClick={() => {
                         const next = { ...f };
                         delete next[k];
+                        history([]);
                         save(next);
                         K([]);
                         D({});

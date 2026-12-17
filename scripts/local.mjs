@@ -7,6 +7,9 @@ for (const key of [
   "ADMIN_TOKEN",
   "GEMINI_API_KEY",
   "VAPID_CONTACT",
+  "SARVAM_API_KEY",
+  "RESEND_API_KEY",
+  "EMAIL_FROM",
 ]) {
   const line = new RegExp("^" + key + "=([^\\r\\n]*)", "m");
   const match = content.match(line);
