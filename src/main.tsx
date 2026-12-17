@@ -1,3 +1,9 @@
+import { Account, Tracking } from "./features/Account";
+import { Staff } from "./features/Staff";
+import { Interview } from "./features/Interview";
+import { screen, questions } from "./services/catalog";
+import { api } from "./services/api";
+const worker = import.meta.env.MODE === "worker";
 import React, { useState as state } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -46,12 +52,12 @@ const statuses: Record<string, string> = {
   possible: "Potential match|संभावित पात्रता|संभाव्य पात्रता|સંભવિત પાત્રતા",
   review: "Manual review|मानव समीक्षा|प्रत्यक्ष तपासणी|મેન્યુઅલ તપાસ",
 };
-function App() {
+function App({ user, update }: { user: any; update: (x: any) => void }) {
   const [l, L] = state(Number(localStorage.lang) || 0),
     t = translate(l),
     [tab, T] = state(location.hash === "#alerts" ? 2 : 0),
     [id, I] = state(-1),
-    [f, F] = state<Facts>({}),
+    [f, F] = state<Facts>(user?.profile?.facts || {}),
     [version, V] = state(2),
     [text, S] = state(""),
     [draft, D] = state<Facts | null>(null),
@@ -172,6 +178,28 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        {worker && (
+          <div className="row member">
+            <small>
+              {user.guest
+                ? "GUEST"
+                : user.ai
+                  ? "GEMINI · OPT IN"
+                  : "GUIDED MODE"}
+            </small>
+            <button
+              onClick={async () => {
+                try {
+                  if (user.token) await api("logout", {}, user.token);
+                } finally {
+                  location.replace("/");
+                }
+              }}
+            >
+              {t("Sign out|बाहर जाएँ|बाहेर पडा|સાઇન આઉટ")}
+            </button>
+          </div>
+        )}
         <div className="row intro">
           <small>
             EN2–53 /{" "}
@@ -195,85 +223,95 @@ function App() {
         </div>
         {tab === 0 && id < 0 && (
           <>
-            <section className="hero">
-              <div>
-                <small>
-                  ✳　
-                  {t("WELFARE ASSISTANT|योजना सहायक|योजना सहाय्यक|યોજના સહાયક")}
-                </small>
-                <h1>
-                  {t(
-                    "Find benefits you may qualify for.|आपके लिए कौन सी योजनाएँ हैं?|तुमच्यासाठी कोणत्या योजना आहेत?|તમારા માટે કઈ યોજનાઓ છે?",
-                  )}
-                </h1>
-                <p>
-                  {t(
-                    "Speak in your language or choose a scheme below.|अपनी भाषा में बोलें या नीचे योजना चुनें।|तुमच्या भाषेत बोला किंवा योजना निवडा.|તમારી ભાષામાં બોલો અથવા યોજના પસંદ કરો.",
-                  )}
-                </p>
-                <button className="lime" onClick={mic}>
-                  <Mic />
-                  {rec ? t("Stop|रोकें|थांबा|બંધ") : prompt}
-                </button>
-              </div>
-            </section>
-            <section className="panel">
-              <div className="line">
-                <input
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-label={prompt}
-                  value={text}
-                  onChange={(e) => {
-                    S(e.target.value);
-                    D(null);
-                  }}
-                  placeholder={t(
-                    "Try “I am 65 years old, pension 2000”|मेरी उम्र 65 साल है, पेंशन 2000|माझे वय 65 वर्षे, पेन्शन 2000|મારી ઉંમર 65 વર્ષ, પેન્શન 2000",
-                  )}
-                />
-                <button className="primary" onClick={() => D(parse(text))}>
-                  {t("Review|जाँचें|तपासा|તપાસો")} <ArrowRight size={17} />
-                </button>
-              </div>
-              {draft &&
-                (Object.keys(draft).length ? (
-                  <>
+            {worker ? (
+              <Interview key={session} user={user} f={f} save={F} l={l} />
+            ) : (
+              <>
+                <section className="hero">
+                  <div>
+                    <small>
+                      ✳　
+                      {t(
+                        "WELFARE ASSISTANT|योजना सहायक|योजना सहाय्यक|યોજના સહાયક",
+                      )}
+                    </small>
+                    <h1>
+                      {t(
+                        "Find benefits you may qualify for.|आपके लिए कौन सी योजनाएँ हैं?|तुमच्यासाठी कोणत्या योजना आहेत?|તમારા માટે કઈ યોજનાઓ છે?",
+                      )}
+                    </h1>
                     <p>
                       {t(
-                        "Check before saving|सहेजने से पहले जाँचें|जतन करण्यापूर्वी तपासा|સાચવતા પહેલાં તપાસો",
+                        "Speak in your language or choose a scheme below.|अपनी भाषा में बोलें या नीचे योजना चुनें।|तुमच्या भाषेत बोला किंवा योजना निवडा.|તમારી ભાષામાં બોલો અથવા યોજના પસંદ કરો.",
                       )}
                     </p>
-                    {Object.entries(draft).map(([k, v]) => (
-                      <label key={k}>
-                        {t(labels[k as keyof typeof labels])}
-                        <input
-                          autoComplete="off"
-                          spellCheck={false}
-                          value={v}
-                          onChange={(e) => D({ ...draft, [k]: e.target.value })}
-                        />
-                      </label>
-                    ))}
-                    <button
-                      className="primary"
-                      onClick={() => {
-                        F({ ...f, ...draft });
-                        D(null);
-                        S("");
-                      }}
-                    >
-                      {t("Confirm|पुष्टि करें|पुष्टी करा|પુષ્ટિ કરો")}
+                    <button className="lime" onClick={mic}>
+                      <Mic />
+                      {rec ? t("Stop|रोकें|थांबा|બંધ") : prompt}
                     </button>
-                  </>
-                ) : (
-                  <p>
-                    {t(
-                      "Choose a scheme to answer directly.|योजना चुनकर सीधे उत्तर दें।|योजना निवडून उत्तर द्या.|યોજના પસંદ કરી જવાબ આપો.",
-                    )}
-                  </p>
-                ))}
-            </section>
+                  </div>
+                </section>
+                <section className="panel">
+                  <div className="line">
+                    <input
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label={prompt}
+                      value={text}
+                      onChange={(e) => {
+                        S(e.target.value);
+                        D(null);
+                      }}
+                      placeholder={t(
+                        "Try “I am 65 years old, pension 2000”|मेरी उम्र 65 साल है, पेंशन 2000|माझे वय 65 वर्षे, पेन्शन 2000|મારી ઉંમર 65 વર્ષ, પેન્શન 2000",
+                      )}
+                    />
+                    <button className="primary" onClick={() => D(parse(text))}>
+                      {t("Review|जाँचें|तपासा|તપાસો")} <ArrowRight size={17} />
+                    </button>
+                  </div>
+                  {draft &&
+                    (Object.keys(draft).length ? (
+                      <>
+                        <p>
+                          {t(
+                            "Check before saving|सहेजने से पहले जाँचें|जतन करण्यापूर्वी तपासा|સાચવતા પહેલાં તપાસો",
+                          )}
+                        </p>
+                        {Object.entries(draft).map(([k, v]) => (
+                          <label key={k}>
+                            {t(labels[k as keyof typeof labels])}
+                            <input
+                              autoComplete="off"
+                              spellCheck={false}
+                              value={v}
+                              onChange={(e) =>
+                                D({ ...draft, [k]: e.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <button
+                          className="primary"
+                          onClick={() => {
+                            F({ ...f, ...draft });
+                            D(null);
+                            S("");
+                          }}
+                        >
+                          {t("Confirm|पुष्टि करें|पुष्टी करा|પુષ્ટિ કરો")}
+                        </button>
+                      </>
+                    ) : (
+                      <p>
+                        {t(
+                          "Choose a scheme to answer directly.|योजना चुनकर सीधे उत्तर दें।|योजना निवडून उत्तर द्या.|યોજના પસંદ કરી જવાબ આપો.",
+                        )}
+                      </p>
+                    ))}
+                </section>
+              </>
+            )}
             <h2>{t("Explore schemes|योजनाएँ देखें|योजना पाहा|યોજનાઓ જુઓ")}</h2>
             <div className="grid">
               {[Flame, Sun].map((Icon, i) => (
@@ -296,7 +334,49 @@ function App() {
                 </button>
               ))}
             </div>
-            <Vault key={session} t={t} facts={f} restore={F} />
+            {worker && (
+              <>
+                <p>
+                  {t(
+                    "Preliminary checks only. For insurance, confirm enrolment and premium terms with your bank or post office.|प्रारंभिक जाँच। बीमा की शर्तें बैंक या डाकघर से पूछें।|प्राथमिक तपासणी. विम्याच्या अटी बँक किंवा पोस्टात तपासा.|પ્રાથમિક તપાસ. વીમાની શરતો બેંક કે પોસ્ટમાં તપાસો.",
+                  )}
+                </p>
+                <div className="grid more">
+                  {screen(f, user.extras)
+                    .slice(2)
+                    .map((row: any) => (
+                      <details className="panel" key={row.url}>
+                        <summary>
+                          {t(row.title)} · {t(statuses[row.status])}
+                        </summary>
+                        {Object.entries(row.rules).map(([k, b]: any) => (
+                          <p key={k}>
+                            {t(questions[k as keyof typeof questions])} ·{" "}
+                            {b[0] === b[1] ? (b[0] ? yes : no) : b.join("–")} ·{" "}
+                            {f[k] === undefined
+                              ? "?"
+                              : +f[k] >= b[0] && +f[k] <= b[1]
+                                ? "✓"
+                                : "×"}
+                          </p>
+                        ))}
+                        <a href={row.url} target="_blank" rel="noreferrer">
+                          {t(
+                            "Official forms & instructions|आधिकारिक फॉर्म|अधिकृत अर्ज|સત્તાવાર ફોર્મ",
+                          )}{" "}
+                          ↗
+                        </a>
+                      </details>
+                    ))}
+                </div>
+                {user.token && (
+                  <Tracking user={user} f={f} update={update} t={t} />
+                )}
+              </>
+            )}
+            {(!worker || user.guest) && (
+              <Vault key={session} t={t} facts={f} restore={F} />
+            )}
           </>
         )}
         {tab === 0 && id >= 0 && (
@@ -304,7 +384,10 @@ function App() {
             <button onClick={() => go(0)}>← {t(tabs[0])}</button>
             <h1>{t(schemes[id])}</h1>
             <div className="row">
-              <button className="chip" onClick={() => F(sample(id))}>
+              <button
+                className="chip"
+                onClick={() => F(worker ? { ...f, ...sample(id) } : sample(id))}
+              >
                 {t("Load fictional example|उदाहरण भरें|उदाहरण भरा|ઉદાહરણ ભરો")}
               </button>
               {id === 1 && (
@@ -442,7 +525,20 @@ function App() {
             back={() => go(0, 0)}
           />
         )}
-        {tab === 2 && <Alerts t={t} />}
+        {tab === 2 &&
+          (worker ? (
+            user.token ? (
+              <Tracking user={user} f={f} update={update} t={t} />
+            ) : (
+              <p>
+                {t(
+                  "Sign in to monitor saved answers.|साइन इन करें।|प्रवेश करा.|સાઇન ઇન કરો.",
+                )}
+              </p>
+            )
+          ) : (
+            <Alerts t={t} />
+          ))}
         <footer>
           <ShieldCheck size={17} />
           {t(
@@ -454,6 +550,12 @@ function App() {
   );
 }
 document.documentElement.lang = langs[Number(localStorage.lang) || 0];
+function Start() {
+  const [user, update] = state<any>(null);
+  if (worker && location.hash === "#staff") return <Staff />;
+  if (worker && !user) return <Account onLogin={update} />;
+  return <App user={user} update={update} />;
+}
 function Session() {
   const [epoch, restart] = state(0);
   React.useEffect(() => {
@@ -479,7 +581,7 @@ function Session() {
       window.removeEventListener("pageshow", restore);
     };
   }, []);
-  return <App key={epoch} />;
+  return <Start key={epoch} />;
 }
 createRoot(document.getElementById("root")!).render(<Session />);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");

@@ -12,3 +12,4 @@ public/kyc.pdf
 .dev.vars*
 .wrangler/
 *.secrets.json
+public/practice-only.txt

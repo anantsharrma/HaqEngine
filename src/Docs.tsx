@@ -1,3 +1,4 @@
+import Checklist from "./components/Checklist";
 import React, { useState as state } from "react";
 import { extract, form } from "./documents";
 import { portals } from "./rules";
@@ -33,7 +34,8 @@ export default function Docs({
     now.getUTCFullYear() -
     d.getUTCFullYear() -
     Number(now.toISOString().slice(5, 10) < dob.slice(5));
-  const conflict = !!dob && (!Number.isFinite(years) || years !== Number(age));
+  const conflict =
+    !!dob && (!Number.isFinite(years) || d > now || years !== Number(age));
   return (
     <>
       <h1>{t("Ujjwala draft|उज्ज्वला प्रारूप|उज्ज्वला मसुदा|ઉજ્જવલા ડ્રાફ્ટ")}</h1>
@@ -150,6 +152,7 @@ export default function Docs({
           "Review identity, address, family, bank proof and deprivation declaration with the distributor.|वितरक से पहचान, पता, परिवार, बैंक और वंचना घोषणा की जाँच कराएँ।|वितरकाकडे ओळख, पत्ता, कुटुंब, बँक व वंचितता घोषणा तपासा.|વિતરક પાસે ઓળખ, સરનામું, પરિવાર, બેંક અને વંચિતતા ઘોષણા તપાસો.",
         )}
       </p>
+      <Checklist t={t} />
       <a href={portals[0]} target="_blank" rel="noreferrer">
         pmuy.gov.in ↗
       </a>

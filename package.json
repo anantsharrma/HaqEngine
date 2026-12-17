@@ -4,13 +4,15 @@
   "description": "",
   "scripts": {
     "pages": "npm test && tsc --noEmit && node prepare.mjs && vite build --mode pages && node pages.mjs",
-    "test": "node --test tests/*.mjs",
+    "test": "node --test tests/*.mjs worker/tests/*.mjs",
     "build": "tsc --noEmit && node prepare.mjs && vite build && node cache.mjs",
-    "format": "prettier --write src *.mjs tests"
+    "format": "prettier --write src *.mjs tests",
+    "worker": "tsc --noEmit && node prepare.mjs && vite build --mode worker && node pages.mjs"
   },
   "keywords": [],
   "type": "module",
   "dependencies": {
+    "@pushforge/builder": "2.0.5",
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/hin": "^1.0.0",
     "@types/react": "^19.3.4",
