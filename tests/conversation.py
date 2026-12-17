@@ -6,7 +6,7 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(service_workers="block", viewport={"width": 375, "height": 812})
     page.set_default_timeout(7000)
-    page.on("dialog", lambda dialog: dialog.accept())
+    page.on("dialog", lambda dialog: (errors.append(dialog.message),dialog.dismiss()))
     errors, calls = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("""navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[]});
@@ -19,7 +19,15 @@ with sync_playwright() as playwright:
 
     def provider(route):
         path = route.request.url.split("/api/")[1]
+        if path.startswith("audio?"):
+            return route.abort()
         calls.append((path, route.request.post_data_json))
+        if path=="guest-assistant":
+            b=route.request.post_data_json
+            if b["message"]=="My pay is stuck":
+                return route.fulfill(json={"needs":["Receiving wages"],"scope":"clarify","question":"What prevents you from receiving wages?","facts":{}})
+            assert b["context"]==["Receiving wages"]
+            return route.fulfill(json={"needs":["Open an account"],"scope":"focused","targets":["https://www.pmjdy.gov.in/scheme"],"facts":{"bank":"0"}})
         data = {
             "coverage":{"sources":[],"count":0},
             "email/status": {"enabled": True},
@@ -45,14 +53,27 @@ with sync_playwright() as playwright:
     page.locator("nav button").nth(1).click()
     assert not page.locator(".result").count()
     page.locator("nav button").first.click()
-    click("Sarvam voice")
-    click("Stop recording")
-    expect(page.locator(".interview input")).to_have_value("I am 40, male, with a bank account")
-    click("Review")
-    click("Confirm answers")
-    assert calls[-1][1]["field"] == "situation"
-    assert "auto-debit" in page.locator(".interview h2").inner_text()
+    def button(name):
+        page.get_by_role("button",name=name,exact=True).click()
+    button("Voice mode")
+    button("Start speaking")
+    button("Pause voice mode")
+    button("End voice mode")
+    assert not any(path=="speech" for path,_ in calls)
+    button("Voice mode")
+    button("Start speaking")
+    button("Send answer")
+    expect(page.locator(".voiceRoom h2")).to_contain_text("auto-debit")
+    assert calls[-1][1]["field"]=="situation"
+    assert not page.locator(".finalReview").count()
+    button("End voice mode")
     click("Yes")
+    page.locator(".finalReview").wait_for()
+    page.locator("nav button").nth(1).click()
+    assert not page.locator(".listing .result").count()
+    page.locator("nav button").first.click()
+    page.locator(".finalReview input").first.fill("39")
+    click("Confirm answers")
     assert page.locator("nav .count").inner_text()=="1"
     page.locator("nav button").last.click()
     expect(page.locator("nav .count")).to_have_count(0)
@@ -67,5 +88,18 @@ with sync_playwright() as playwright:
     page.locator(".proofRow input").first.set_input_files({"name":"invalid.pdf","mimeType":"application/pdf","buffer":b"unreadable file"})
     page.get_by_text("Unreadable or unsupported file").wait_for()
     assert len(calls)==before and not errors,errors
+    page.reload()
+    click("Continue as guest")
+    page.locator(".interview .line input").fill("My pay is stuck")
+    click("Send")
+    expect(page.locator(".interview h2")).to_contain_text("receiving wages")
+    page.locator(".interview .line input").fill("I have no bank account")
+    click("Send")
+    page.locator(".finalReview").wait_for()
+    assert page.locator(".finalReview label").count()==1
+    click("Confirm answers")
+    click("View schemes")
+    assert page.locator(".listing .result").count()==1
+    assert not errors,errors
     browser.close()
     print("Email, voice, contextual follow-up, matched-only results and local file isolation passed")

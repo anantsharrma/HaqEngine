@@ -521,3 +521,86 @@ test("recovery accepts only authenticated failed sources and runs the same PDF c
   await recoverSource(db, env, request(token, pdf));
   assert.equal(report(db)[0].status, "Checked");
 });
+
+import { migrateAccounts } from "../db.js";
+test("launch migration clears private records exactly once and retains public sources", () => {
+  const { db } = demo();
+  db.run(
+    "INSERT INTO accounts (id,vault,subscription) VALUES ('old','profile','push')",
+  );
+  db.run("INSERT INTO sessions VALUES ('session','old',10)");
+  db.run("INSERT INTO challenges VALUES ('login','old','proof',10,1)");
+  db.run("INSERT INTO receipts VALUES ('old',2)");
+  db.run("INSERT INTO limits VALUES ('identity',1,2)");
+  db.run("INSERT INTO candidates(url) VALUES ('public')");
+  db.run("INSERT INTO watch(url) VALUES ('official')");
+  assert.equal(migrateAccounts(db, "first"), "first");
+  for (const table of [
+    "accounts",
+    "sessions",
+    "challenges",
+    "receipts",
+    "limits",
+  ])
+    assert.equal(db.run("SELECT * FROM " + table).length, 0);
+  db.run("INSERT INTO accounts(id) VALUES ('new')");
+  assert.equal(migrateAccounts(db, "second"), "first");
+  for (const table of ["accounts", "candidates", "watch"])
+    assert.equal(db.run("SELECT * FROM " + table).length, 1);
+});
+
+import {
+  validFocus,
+  assessment as targetedAssessment,
+} from "../../src/services/catalog.ts";
+test("free-form needs carry context and select only reviewed scheme rules", async (t) => {
+  const env = { GEMINI_API_KEY: "fixture" };
+  let result = {
+    scope: "clarify",
+    needs: ["Missed delivery", "No local banking"],
+    facts: { lpg: "0" },
+    question: "What stopped the delivery?",
+  };
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const input = JSON.parse(
+      JSON.parse(options.body).contents[0].parts[0].text,
+    );
+    assert.ok(!input.currentNeeds.includes("1234567890"));
+    return Response.json({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: { parts: [{ text: JSON.stringify(result) }] },
+        },
+      ],
+    });
+  });
+  const input = {
+    message: "mere ghar mein gas nahi aa rahi hai",
+    lang: 0,
+    field: "situation",
+    context: ["1234567890"],
+  };
+  const first = await extract(env, input);
+  assert.deepEqual(first.facts, {});
+  assert.equal(first.needs.length, 2);
+  result = {
+    scope: "focused",
+    targets: [5, 3000],
+    facts: { bank: "0" },
+    needs: ["Open first account"],
+    uncovered: ["Delivery issue"],
+  };
+  const next = await extract(env, {
+    ...input,
+    message: "No account either",
+    context: first.needs,
+  });
+  assert.equal(next.targets.length, 1);
+  const _focus = next.targets[0];
+  assert.ok(validFocus(_focus));
+  assert.ok(!validFocus("https://example.com"));
+  assert.deepEqual(targetedAssessment({ _focus }).needed, ["bank"]);
+  assert.equal(targetedAssessment({ _focus, bank: "0" }).matches.length, 1);
+  assert.equal(targetedAssessment({ _focus, bank: "1" }).matches.length, 0);
+});

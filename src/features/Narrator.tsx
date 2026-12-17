@@ -6,16 +6,20 @@ import { speak } from "../voice";
 
 let stopCurrent: ((resume?: boolean) => void) | undefined;
 export function silence() {
-  stopCurrent?.(true);
+  stopCurrent?.(false);
   window.speechSynthesis?.cancel();
 }
 
 // Reuse one media element across turns so an explicit tap authorizes playback.
 export function Narrator({
+  custom,
+  audioData,
   field,
   l,
   compact = false,
 }: {
+  custom?: string;
+  audioData?: string;
   field: string;
   l: number;
   compact?: boolean;
@@ -57,7 +61,7 @@ export function Narrator({
       running.current = false;
       if (
         reason?.name !== "NotAllowedError" &&
-        speak(questionText(field, l), langs[l])
+        speak(custom || questionText(field, l), langs[l])
       )
         set("local");
       else set("retry");
@@ -72,13 +76,19 @@ export function Narrator({
         if (compact) stop();
       }
     };
-    audio.src = "/api/audio?lang=" + l + "&field=" + encodeURIComponent(field);
+    if (custom && !audioData) {
+      fail();
+      return;
+    }
+    audio.src = audioData
+      ? "data:audio/wav;base64," + audioData
+      : "/api/audio?lang=" + l + "&field=" + encodeURIComponent(field);
     audio.play().catch(fail);
   }
   useEffect(() => {
     if (running.current) start();
     else set("idle");
-  }, [field, l]);
+  }, [field, l, custom]);
   useEffect(
     () => () => {
       generation.current++;

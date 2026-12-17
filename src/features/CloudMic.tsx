@@ -1,19 +1,79 @@
 import React, { useRef, useEffect, useState } from "react";
 import { api } from "../services/api";
 import { translate } from "../rules";
-export function CloudMic({
-  l,
-  token,
-  reply,
-  onStart,
-  disabled = false,
-}: {
-  onStart: () => void;
-  disabled?: boolean;
+import { Mic, X, ArrowUp, Pause, Play } from "lucide-react";
+import "./voice.css";
+type Props = {
+  audioData?: string;
+  custom?: boolean;
+  field: string;
+  title: string;
+  message: string;
+  ai: boolean;
   l: number;
   token: string;
   reply: (s: string) => void;
-}) {
+  onStart: () => void;
+  disabled: boolean;
+};
+export function CloudMic(props: Props) {
+  const [open, show] = useState(false);
+  const label = translate(props.l)("Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ");
+  return (
+    <>
+      <button
+        className="voiceLaunch"
+        aria-label={label}
+        disabled={props.disabled}
+        onClick={() => {
+          props.onStart();
+          show(true);
+        }}
+      >
+        <Mic size={21} />
+      </button>
+      {open && <Session {...props} close={() => show(false)} />}
+    </>
+  );
+}
+function Session({
+  audioData,
+  custom,
+  l,
+  token,
+  reply,
+  field,
+  title,
+  message,
+  disabled,
+  close,
+  ai,
+}: Props & { close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const player = useRef<HTMLAudioElement>(null);
+  const context = useRef<AudioContext | null>(null);
+  const monitor = useRef<number>(0);
+  const paused = useRef(false);
+  const last = useRef(title);
+  function release() {
+    clearInterval(monitor.current);
+    clearTimeout(timer.current);
+    void context.current?.close().catch(() => {});
+    context.current = null;
+  }
+  function halt() {
+    release();
+    if (player.current) {
+      player.current.onended = null;
+      player.current.pause();
+    }
+    const r = active.current;
+    if (r) {
+      r.onstop = null;
+      r.stream.getTracks().forEach((track) => track.stop());
+      active.current = null;
+    }
+  }
   const t = translate(l);
   const [status, set] = useState("idle");
   const active = useRef<MediaRecorder | null>(null),
@@ -21,30 +81,71 @@ export function CloudMic({
   const timer = useRef<number>(0);
   useEffect(() => {
     live.current = true;
+    const el = dialog.current!;
+    el.showModal();
     return () => {
       live.current = false;
-      clearTimeout(timer.current);
-      const r = active.current;
-      if (r) {
-        r.onstop = null;
-        r.stream.getTracks().forEach((track) => track.stop());
-      }
+      halt();
+      el.close();
     };
   }, []);
+  useEffect(() => {
+    if (last.current === title) return;
+    last.current = title;
+    if (paused.current) return;
+    const audio = player.current!;
+    set("speaking");
+    if (custom && !audioData) {
+      set("idle");
+      return;
+    }
+    audio.src = audioData
+      ? "data:audio/wav;base64," + audioData
+      : "/api/audio?lang=" + l + "&field=" + encodeURIComponent(field);
+    audio.onended = () => {
+      if (live.current && !paused.current) void record();
+    };
+    audio.play().catch(() => {
+      if (live.current && !paused.current) set("idle");
+    });
+  }, [field, title]);
+  function detectPause(stream: MediaStream, r: MediaRecorder) {
+    try {
+      const ctx = (context.current = new AudioContext());
+      const meter = ctx.createAnalyser();
+      ctx.createMediaStreamSource(stream).connect(meter);
+      const samples = new Float32Array(meter.fftSize);
+      let lastSound = 0,
+        voiced = 0;
+      monitor.current = window.setInterval(() => {
+        meter.getFloatTimeDomainData(samples);
+        const energy =
+          samples.reduce((sum, x) => sum + x * x, 0) / samples.length;
+        if (energy > 0.00032) {
+          lastSound = Date.now();
+          voiced++;
+        }
+        if (
+          voiced >= 3 &&
+          Date.now() - lastSound > 1500 &&
+          r.state === "recording"
+        )
+          r.stop();
+      }, 100);
+    } catch {
+      /* Manual send remains available. */
+    }
+  }
   async function record() {
     if (active.current) {
       if (active.current.state === "recording") active.current.stop();
       return;
     }
-    if (
-      !confirm(
-        t(
-          "Send up to 25 seconds of voice to Sarvam AI for transcription? Do not say names, contact details or IDs.|आवाज़ सर्वम को भेजें? निजी पहचान न बोलें।|आवाज सर्वमला पाठवावा? वैयक्तिक माहिती सांगू नका.|અવાજ સર્વમને મોકલવો? ઓળખની માહિતી ન આપો.",
-        ),
-      )
-    )
-      return;
-    onStart();
+    paused.current = false;
+    if (player.current) {
+      player.current.onended = null;
+      player.current.pause();
+    }
     set("working");
     window.speechSynthesis?.cancel();
     let stream: MediaStream | undefined;
@@ -66,7 +167,7 @@ export function CloudMic({
       active.current = r;
       r.ondataavailable = (e) => chunks.push(e.data);
       r.onstop = async () => {
-        clearTimeout(timer.current);
+        release();
         r.stream.getTracks().forEach((x) => x.stop());
         active.current = null;
         if (!live.current) return;
@@ -95,6 +196,7 @@ export function CloudMic({
         }
       };
       r.start();
+      detectPause(stream, r);
       set("recording");
       timer.current = window.setTimeout(() => {
         if (r.state === "recording") r.stop();
@@ -105,22 +207,90 @@ export function CloudMic({
       set("failed");
     }
   }
+  const recording = status === "recording";
+  const working = disabled || status === "working";
+  const start = t("Start speaking|बोलें|बोला|બોલો");
+  const send = t("Send answer|उत्तर भेजें|उत्तर पाठवा|જવાબ મોકલો");
+  const label = t("Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ");
   return (
-    <button
-      type="button"
-      className="chip"
-      disabled={(disabled && status !== "recording") || status === "working"}
-      onClick={record}
+    <dialog
+      className="voiceRoom"
+      ref={dialog}
+      aria-label={label}
+      onCancel={close}
     >
-      {status === "working"
-        ? "…"
-        : status === "recording"
-          ? t("Stop recording|रोकें|थांबा|બંધ કરો")
-          : status === "failed"
-            ? t(
-                "Voice unavailable · retry|फिर कोशिश करें|पुन्हा प्रयत्न करा|ફરી પ્રયાસ કરો",
-              )
-            : t("Sarvam voice|सर्वम आवाज़|सर्वम आवाज|સર્વમ અવાજ")}
-    </button>
+      <audio ref={player} />
+      <header>
+        <strong>{label}</strong>
+        <button
+          aria-label={t("End voice mode|बंद करें|बंद करा|બંધ કરો")}
+          onClick={close}
+        >
+          <X />
+        </button>
+      </header>
+      <div className="voiceBody">
+        <div className="voiceOrb" data-phase={working ? "thinking" : status} />
+        <p role="status">
+          {working
+            ? t("Thinking…|सोच रहे हैं…|विचार सुरू…|વિચારી રહ્યા છીએ…")
+            : recording
+              ? t("Listening…|सुन रहे हैं…|ऐकत आहे…|સાંભળીએ છીએ…")
+              : status === "speaking"
+                ? t("Speaking…|बोल रहे हैं…|बोलत आहे…|બોલી રહ્યા છીએ…")
+                : status === "failed"
+                  ? t(
+                      "Check microphone or connection and try again|फिर प्रयास करें|पुन्हा प्रयत्न करा|ફરી પ્રયાસ કરો",
+                    )
+                  : start}
+        </p>
+        <h2>{title}</h2>
+        {message && <p>{message}</p>}
+      </div>
+      <footer>
+        <p>
+          {t(
+            "Tap the mic once. Pause to send each reply. Listening resumes after each question.|माइक दबाएँ। रुकने पर उत्तर जाएगा। हर सवाल के बाद माइक फिर चालू होगा।|माइक दाबा. थांबल्यावर उत्तर पाठवले जाईल. प्रत्येक प्रश्नानंतर माइक पुन्हा सुरू होईल.|માઇક દબાવો. અટકતાં જવાબ મોકલાશે. દરેક પ્રશ્ન પછી માઇક ફરી ચાલુ થશે.",
+          )}
+        </p>
+        <div>
+          <button
+            className="voiceLaunch"
+            aria-label={recording ? send : start}
+            disabled={working}
+            onClick={record}
+          >
+            {recording ? <ArrowUp /> : status === "paused" ? <Play /> : <Mic />}
+          </button>
+          {(recording || status === "speaking") && (
+            <button
+              aria-label={t("Pause voice mode|रोकें|थांबा|રોકો")}
+              onClick={() => {
+                paused.current = true;
+                halt();
+                set("paused");
+              }}
+            >
+              <Pause />
+            </button>
+          )}
+        </div>
+        <small>
+          {t(
+            "Cloud transcription · 25 seconds per reply. Leave out names and IDs.|क्लाउड में आवाज़ से पाठ · 25 सेकंड। नाम और आईडी न बोलें।|क्लाउड लिप्यंतरण · २५ सेकंद. नाव किंवा ओळख क्रमांक नको.|ક્લાઉડ લિપ્યંતરણ · ૨૫ સેકન્ડ. નામ અને ઓળખ નંબર ન કહો.",
+          )}
+        </small>
+        <details>
+          <summary>{t("Privacy|गोपनीयता|गोपनीयता|ગોપનીયતા")}</summary>
+          {t(
+            "Audio is sent to Sarvam for transcription.|आवाज़ सर्वम को भेजी जाती है।|आवाज सर्वमकडे पाठवला जातो.|અવાજ સર્વમને મોકલાય છે.",
+          )}{" "}
+          {ai &&
+            t(
+              "Gemini interprets free-form answers.|Gemini उत्तर समझता है।|Gemini उत्तर समजते.|Gemini જવાબ સમજે છે.",
+            )}
+        </details>
+      </footer>
+    </dialog>
   );
 }

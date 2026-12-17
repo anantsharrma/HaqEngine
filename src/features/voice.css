@@ -1,0 +1,124 @@
+button.voiceLaunch,
+.voiceRoom button {
+  border: 0;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  display: inline-grid;
+  place-items: center;
+  background: #e7efed;
+  color: #124c46;
+  padding: 0;
+  flex: none;
+}
+.voiceRoom[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: #fbfcfa;
+  color: #153f3b;
+  margin: 0;
+  padding: max(18px, env(safe-area-inset-top)) 6vw
+    max(18px, env(safe-area-inset-bottom));
+  overflow: auto;
+  text-align: center;
+}
+body:has(.voiceRoom[open]) {
+  overflow: hidden;
+}
+.voiceRoom header,
+.voiceRoom footer div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.voiceRoom .voiceBody {
+  margin: auto;
+  width: min(100%, 580px);
+  padding: 24px 0;
+}
+.voiceRoom .voiceBody h2 {
+  font-size: clamp(21px, 3.5vw, 32px);
+  line-height: 1.35;
+}
+.voiceOrb {
+  width: clamp(88px, 24vmin, 210px);
+  aspect-ratio: 1;
+  margin: 0 auto 32px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 20%, #e4ffda, transparent 50%),
+    radial-gradient(circle at 70% 85%, #11665b, transparent 65%), #57bca9;
+  box-shadow: 0 10px 35px #13786622;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voiceOrb:is(
+    [data-phase="recording"],
+    [data-phase="speaking"],
+    [data-phase="thinking"]
+  ) {
+    animation: breathe 1.6s infinite alternate ease-in-out;
+  }
+}
+@keyframes breathe {
+  to {
+    transform: scale(1.1) rotate(20deg);
+    box-shadow: 0 0 0 14px #13786612;
+  }
+}
+.voiceRoom footer {
+  max-width: 460px;
+  margin: 0 auto;
+  font-size: 14px;
+}
+.voiceRoom footer div {
+  justify-content: center;
+  margin: 16px 0;
+}
+.voiceRoom footer .voiceLaunch {
+  background: #104f48;
+  color: white;
+  width: 62px;
+  height: 62px;
+}
+.voiceRoom footer :is(small, summary) {
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #526b65;
+  font-size: 13px;
+}
+.finalReview {
+  max-width: 680px;
+  margin: auto;
+}
+.finalReview label {
+  display: grid;
+  grid-template-columns: 1fr 95px;
+  gap: 14px;
+  align-items: center;
+  border-bottom: 1px solid #dde6df;
+  padding: 16px 0;
+}
+.finalReview button {
+  margin-top: 20px;
+}
+.cloudChoice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.cloudChoice input {
+  width: auto;
+  height: auto;
+  min-height: 0;
+}

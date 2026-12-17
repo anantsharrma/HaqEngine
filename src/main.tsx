@@ -12,7 +12,7 @@ import { Documents } from "./features/Documents";
 import { Tracking } from "./features/Tracking";
 import { Account } from "./features/Account";
 import { Staff } from "./features/Staff";
-import { Interview } from "./features/Interview";
+import { Interview, type Conversation } from "./features/Interview";
 import { assessment } from "./services/catalog";
 import { api } from "./services/api";
 const worker = import.meta.env.MODE === "worker";
@@ -73,6 +73,8 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     [tab, T] = state(location.hash === "#alerts" ? 2 : 0),
     [id, I] = state(-1),
     [f, F] = state<Facts>(user?.profile?.facts || {}),
+    [chat, setChat] = state<Conversation>({}),
+    [pending, stage] = state<Facts | null>(null),
     [version, V] = state(2),
     [text, S] = state(""),
     [draft, D] = state<Facts | null>(null),
@@ -200,13 +202,10 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         err();
         return;
       }
-      const display = ["Y", "N", "?"].includes(rule)
-        ? n === "1"
-          ? yes
-          : no
-        : n;
-      if (confirm(t(labels[key]) + " → " + display + " ?"))
-        F({ ...f, [key]: n });
+      if (worker) {
+        stage({ ...f, [key]: n });
+        go(0);
+      } else F({ ...f, [key]: n });
       return;
     }
     S(s);
@@ -306,6 +305,8 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                     D(null);
                     V(2);
                     K([]);
+                    stage(null);
+                    setChat({});
                     reset(session + 1);
                     go(0);
                   }}
@@ -335,6 +336,8 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                         children: "1",
                       });
                       K([]);
+                      stage(null);
+                      setChat({});
                       reset(session + 1);
                       go(0);
                     }}
@@ -413,10 +416,14 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
           <>
             {worker ? (
               <Interview
+                chat={chat}
+                setChat={setChat}
                 key={session}
                 user={user}
                 f={f}
                 save={F}
+                pending={pending}
+                stage={stage}
                 l={l}
                 go={go}
                 skip={skip}
@@ -601,6 +608,11 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
               {a.status === "missing" &&
                 (worker ? (
                   <CloudMic
+                    field={a.missing[0].key}
+                    title={t(labels[a.missing[0].key])}
+                    message=""
+                    ai={false}
+                    disabled={false}
                     onStart={silence}
                     token={user.token}
                     l={l}

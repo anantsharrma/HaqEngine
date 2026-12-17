@@ -178,7 +178,7 @@ export function Account({ onLogin }: { onLogin: (x: any) => void }) {
             <button
               type="button"
               className="secondary"
-              onClick={() => onLogin({ guest: true })}
+              onClick={() => onLogin({ guest: true, ai: true })}
             >
               {t(
                 "Continue as guest|अतिथि के रूप में देखें|पाहुणे म्हणून पहा|મહેમાન તરીકે જુઓ",

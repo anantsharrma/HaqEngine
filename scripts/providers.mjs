@@ -115,3 +115,56 @@ await probe("Gemini", async () => {
     throw Error();
 });
 await probe("Source refresh", coverage);
+
+await probe("Adaptive clarification", async () => {
+  const ask = (message, context = [], previousQuestion = "") =>
+    request(
+      base + "/api/guest-assistant",
+      { "Content-Type": "application/json" },
+      JSON.stringify({
+        message,
+        lang: 1,
+        field: "situation",
+        topics: ["lpg", "woman", "age", "bank"],
+        context,
+        previousQuestion,
+      }),
+    );
+  const first = await ask(
+    "mere ghar mein gas nahi aa rahi hai, kya koi scheme hai?",
+  );
+  if (
+    first.scope !== "clarify" ||
+    !first.question ||
+    first.facts.lpg !== undefined
+  )
+    throw Error();
+  const next = await ask(
+    "Humare ghar mein kisi ke paas LPG connection nahi hai, naya chahiye",
+    first.needs,
+    first.question,
+  );
+  if (
+    !next.targets.some((url) => url.includes("pmuy.gov.in")) ||
+    next.facts.lpg !== "0"
+  )
+    throw Error();
+});
+await probe("Adaptive mixed needs", async () => {
+  const result = await request(
+    base + "/api/guest-assistant",
+    { "Content-Type": "application/json" },
+    JSON.stringify({
+      message:
+        "I need help opening my first bank account and finding a scholarship for my daughter. What schemes can help?",
+      lang: 0,
+      field: "situation",
+      topics: ["bank", "age"],
+    }),
+  );
+  if (
+    !result.targets.some((url) => url.includes("pmjdy.gov.in")) ||
+    !result.uncovered.length
+  )
+    throw Error();
+});

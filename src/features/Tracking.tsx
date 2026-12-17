@@ -53,15 +53,6 @@ export function Tracking({
           location.replace("/");
         }
       } else {
-        if (
-          action === "save" &&
-          !confirm(
-            t(
-              "Save confirmed answers encrypted on the server for checks every 72 hours? Files and transcripts stay out of the profile.|हर 72 घंटे की जाँच के लिए उत्तर सर्वर पर सहेजें?|दर ७२ तासांनी तपासणीसाठी उत्तरे सर्व्हरवर जतन करायची?|દર ૭૨ કલાકે તપાસ માટે જવાબ સર્વર પર સાચવવા છે?",
-            ),
-          )
-        )
-          return;
         const data = await api(
           action,
           action === "save" ? { facts: f } : {},
@@ -111,7 +102,7 @@ export function Tracking({
       <div className="row">
         <button
           className="primary"
-          disabled={busy || !f.age || !current.complete}
+          disabled={busy || (!f.age && !f._focus) || !current.complete}
           onClick={() => run("save")}
         >
           {t("Save & monitor|सहेजें और जाँचें|जतन करून तपासा|સાચવો અને તપાસો")}

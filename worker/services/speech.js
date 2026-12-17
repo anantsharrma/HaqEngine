@@ -53,6 +53,11 @@ export async function readPrompt(db, env, row, { field, lang }) {
   const text = questionText(field, lang);
   ensure(text);
   limit(db, "read:" + row.id, 48);
+  return speakFollowup(db, env, text, lang);
+}
+
+// Server-generated, sanitized questions only. Never cached or accepted from a text endpoint.
+export async function speakFollowup(db, env, text, lang) {
   limit(db, "read-budget", 600, 86400000);
   const response = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",

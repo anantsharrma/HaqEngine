@@ -1,12 +1,12 @@
 import { discover, report } from "../services/sources.js";
-import { transcribe, readPrompt } from "../services/speech.js";
+import { transcribe, readPrompt, speakFollowup } from "../services/speech.js";
 import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
 import { mailReady } from "../services/mail.js";
 import { security, digest, limit } from "../services/security.js";
 import { reviewed, scan, subscription, approve } from "../services/scan.js";
 import { extract, summarize } from "../services/assistant.js";
-import { valid } from "../../src/services/catalog.ts";
+import { valid, validFocus } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
 
 export async function route(db, env, request, path, b) {
@@ -16,8 +16,24 @@ export async function route(db, env, request, path, b) {
     "ip:" + (request.headers.get("CF-Connecting-IP") || "local"),
   );
   limit(db, ip, 80);
+  async function converse() {
+    const result = await extract(env, b, reviewed(db));
+    if (result.question && b.voice === true && env.SARVAM_API_KEY)
+      result.audio = await speakFollowup(
+        db,
+        env,
+        result.question,
+        b.lang,
+      ).catch(() => undefined);
+    return result;
+  }
+  if (path === "guest-assistant") {
+    limit(db, "guest-chat:" + ip, 12, 600000);
+    limit(db, "quota", 150, 86400000);
+    return converse();
+  }
   if (path === "guest-speech") {
-    limit(db, "guest-mic:" + ip, 6, 600000);
+    limit(db, "guest-mic:" + ip, 24, 600000);
     return transcribe(db, env, { id: ip }, b);
   }
   if (path === "coverage")
@@ -131,7 +147,7 @@ export async function route(db, env, request, path, b) {
   if (path === "assistant") {
     limit(db, "ai" + row.id, 12);
     limit(db, "quota", 150, 86400000);
-    return extract(env, b);
+    return converse();
   }
   if (path === "updates") {
     if (!row.vault || row.checked === b.checked) return { changed: false };
@@ -158,8 +174,10 @@ export async function route(db, env, request, path, b) {
     ensure(
       f &&
         !Array.isArray(f) &&
-        valid("age", f.age) &&
-        Object.entries(f).every(([k, v]) => valid(k, v)) &&
+        (valid("age", f.age) || validFocus(f._focus, reviewed(db))) &&
+        Object.entries(f).every(([k, v]) =>
+          k === "_focus" ? validFocus(v, reviewed(db)) : valid(k, v),
+        ) &&
         (!f.family || !f.children || +f.children < +f.family),
       400,
       "Check age, household size and answers",

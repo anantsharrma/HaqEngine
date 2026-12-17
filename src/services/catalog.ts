@@ -122,7 +122,10 @@ export function screen(f: Facts, extras: Extra[] = []) {
 
 // One decision path for the browser, scheduled scans and server-side checks.
 export function assessment(f: Facts, extras: Extra[] = []) {
-  const rows = screen(f, extras).map((row, i) => ({ ...row, i }));
+  const targets = f._focus?.split("|");
+  const rows = screen(f, extras)
+    .map((row, i) => ({ ...row, i }))
+    .filter((row) => !targets || targets.includes(row.url));
   const needed = new Set<string>();
   for (const row of rows) {
     if (row.status !== "missing") continue;
@@ -132,11 +135,19 @@ export function assessment(f: Facts, extras: Extra[] = []) {
       for (const key of Object.keys(row.rules || {}))
         if (!valid(key, f[key])) needed.add(key);
   }
-  const complete = needed.size === 0;
+  const complete = rows.length > 0 && needed.size === 0;
   return {
     needed: [...needed],
     complete,
     matches: complete ? rows.filter((r) => r.status === "possible") : [],
     manual: complete && rows.some((r) => r.status === "review"),
   };
+}
+
+// Only public, reviewed scheme URLs can define the scope of a saved check.
+export function validFocus(value: unknown, extras: Extra[] = []) {
+  if (typeof value !== "string" || !value || value.length > 3000) return false;
+  const allowed = new Set(screen({}, extras).map((row) => row.url));
+  const targets = value.split("|");
+  return targets.length <= 12 && targets.every((url) => allowed.has(url));
 }
