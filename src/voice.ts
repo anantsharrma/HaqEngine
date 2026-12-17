@@ -1,5 +1,5 @@
 import type { Facts } from "./rules";
-export function parse(raw: string) {
+function normalize(raw: string) {
   let s = raw
     .toLowerCase()
     .replace(/,/g, "")
@@ -17,6 +17,17 @@ export function parse(raw: string) {
     /(\d+(?:\.\d+)?)\s*(लाख|લાખ|lakh|ह[जज़]+ार|હજાર|hazaar|thousand)/g,
     (_, n, u) => String(+n * (/लाख|લાખ|lakh/.test(u) ? 100000 : 1000)),
   );
+  return s.trim();
+}
+export function answer(raw: string, binary: boolean) {
+  const s = normalize(raw).replace(/[.।?!]+$/, "");
+  if (binary) {
+    if (["no", "नहीं", "नाही", "ના", "nahi"].includes(s)) return "0";
+    if (["yes", "हाँ", "हां", "होय", "हो", "હા", "haan"].includes(s)) return "1";
+  } else if (/^\d+(\.\d{1,2})?$/.test(s)) return s;
+}
+export function parse(raw: string) {
+  const s = normalize(raw);
   const f: Facts = {};
   for (const [key, re] of Object.entries({
     age: /(\d{1,3})\s*(?:years|साल|वर्ष|વર્ષ|saal)|(?:age|उम्र|वय|ઉંમર)\D{0,9}(\d{1,3})/,

@@ -29,7 +29,8 @@ import {
   translate,
   type Facts,
 } from "./rules";
-import { listen, parse, speak } from "./voice";
+import { listen, parse, speak, answer } from "./voice";
+import Vault from "./Vault";
 import Docs from "./Docs";
 import Alerts from "./Alerts";
 import "./style.css";
@@ -95,6 +96,22 @@ function App() {
     const r = listen(
       langs[l],
       (s) => {
+        if (id >= 0 && a.missing.length) {
+          const { key, rule } = a.missing[0];
+          const n = answer(s, ["Y", "N", "?"].includes(rule));
+          if (n === undefined) {
+            err();
+            return;
+          }
+          const display = ["Y", "N", "?"].includes(rule)
+            ? n === "1"
+              ? yes
+              : no
+            : n;
+          if (confirm(t(labels[key]) + " → " + display + " ?"))
+            F({ ...f, [key]: n });
+          return;
+        }
         S(s);
         D(parse(s));
       },
@@ -266,6 +283,7 @@ function App() {
                 </button>
               ))}
             </div>
+            <Vault key={session} t={t} facts={f} restore={F} />
           </>
         )}
         {tab === 0 && id >= 0 && (
@@ -309,6 +327,16 @@ function App() {
                   <Volume2 />
                 </button>
               </div>
+              {a.status === "missing" && (
+                <button className="primary" onClick={mic}>
+                  <Mic />
+                  {rec
+                    ? t("Stop|रोकें|थांबा|બંધ")
+                    : t(
+                        "Answer by voice|बोलकर जवाब दें|बोलून उत्तर द्या|બોલીને જવાબ આપો",
+                      )}
+                </button>
+              )}
               {a.missing.length > 0 && (
                 <button
                   onClick={() =>

@@ -22,6 +22,15 @@ jobs:
       - run: npm test && npm run build
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q
+      - name: Mobile and offline regression
+        run: |
+          pip install playwright
+          python -m playwright install chromium --with-deps
+          python -m uvicorn server:app --port 8201 &
+          pid=$!
+          trap 'kill $pid' EXIT
+          curl --retry 8 --retry-delay 1 --retry-connrefused --fail http://127.0.0.1:8201/api/news
+          python tests/smoke.py
       - name: Release to configured free Render service
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

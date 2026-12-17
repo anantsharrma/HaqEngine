@@ -37,3 +37,10 @@ test("local candidate values", () => {
   assert.equal(parse("KCC 75 thousand").kcc, "75000");
   assert.equal(parse("ઉંમર ૬૫").age, "65");
 });
+import { answer } from "../src/voice.ts";
+test("voice confirmation values", () => {
+  assert.equal(answer("હા", true), "1");
+  assert.equal(answer("नाही", true), "0");
+  assert.equal(answer("₹ not sure", false), undefined);
+  assert.equal(answer("पचास हजार", false), "50000");
+});
