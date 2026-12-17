@@ -13,3 +13,6 @@ public/kyc.pdf
 .wrangler/
 *.secrets.json
 public/practice-only.txt
+
+candidate/
+candidate.tgz

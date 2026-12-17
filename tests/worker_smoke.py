@@ -25,6 +25,9 @@ with sync_playwright() as p:
     except Exception:
         print(page.locator("body").inner_text()[:550],errors)
         raise
+    for width in (1366,390):
+        page.set_viewport_size({"width":width,"height":844})
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     for l in ["1","2","3","0"]:
         page.locator(".lang select").select_option(l)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

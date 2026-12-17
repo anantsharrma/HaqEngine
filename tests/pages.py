@@ -76,7 +76,7 @@ with sync_playwright() as p:
         'name':'sample.png', 'mimeType':'image/png','buffer':base64.b64decode(image)})
     page.wait_for_function("() => document.querySelector('textarea')?.value.includes('DEMO')", timeout=30000)
     page.get_by_text("Example", exact=True).click()
-    page.locator("[type=checkbox]").check()
+    page.get_by_role("checkbox", name="I confirm both names").check()
     with page.expect_download() as d:
         page.get_by_text("Download draft", exact=False).click()
     assert d.value.suggested_filename == "Ujjwala-draft.pdf"

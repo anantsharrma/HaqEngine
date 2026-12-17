@@ -8,8 +8,8 @@ Use Node 24, Git and curl. From an existing clone in PowerShell, save local edit
 
 ```powershell
 git fetch origin
-git switch judge-demo
-git pull --ff-only origin judge-demo
+git switch main
+git pull --ff-only origin main
 npm ci
 node scripts/local.mjs
 notepad .env
@@ -22,7 +22,7 @@ The setup command creates the ignored .env in the project root and fills missing
 
 ## Release through GitHub Actions
 
-Use **Workers** for the complete app. The old main branch and the static Pages build cannot run this account service. Keep the existing Cloudflare Worker named **haqengine**. Disable the Cloudflare Git integration's automatic deployments for this Worker to prevent competing deployments. The Cloudflare build token in its dashboard does not grant GitHub Actions access.
+Use **Workers** for the complete app. The static Pages build cannot run this account service. Keep the existing Cloudflare Worker named **haqengine**. Disable the Cloudflare Git integration's automatic deployments for this Worker to prevent competing deployments. The Cloudflare build token in its dashboard does not grant GitHub Actions access.
 
 Open [GitHub Actions secrets](https://github.com/anantsharrma/HaqEngine/settings/secrets/actions) and choose **New repository secret** for each name. Paste only the value, without quotes or the variable name. Do not use the Variables tab. A local .env is never uploaded by Git.
 
@@ -37,13 +37,15 @@ Open [GitHub Actions secrets](https://github.com/anantsharrma/HaqEngine/settings
 
 GitHub passes the first two credentials to Wrangler. It binds only the final four to the Worker at release. The Worker creates its Web Push key pair automatically. No VITE_ secrets, D1 ID, Render hook, database password or paid messaging service are needed. Check account limits and AI usage before public demonstrations.
 
-From the updated judge-demo branch, release only after saving the six secrets.
+### Automated delivery
 
-```powershell
-git push origin HEAD:deploy-haq
-```
+Open [HaqEngine CI](https://github.com/anantsharrma/HaqEngine/actions/workflows/check.yml) to view all three stages together. The last two workflows are reusable and have no independent deploy trigger.
 
-This publishes the checked-out commit to the release branch. The [Publish HaqEngine workflow](https://github.com/anantsharrma/HaqEngine/actions) runs on pushes to deploy-haq, including the initial branch creation. It installs dependencies, runs tests, builds the Worker PWA, rehearses login and download locally using disposable credentials, and deploys with a temporary secret file. The file is outside dist and removed on exit. Only trusted maintainers should be able to push to deploy-haq or edit workflows. Review changes before release. If secrets change, rerun the release job with the updated secrets. A direct Cloudflare dashboard build does not read GitHub Actions secrets.
+1. **CI** runs on every push, pull request and manual run. Two parallel jobs check the Worker, HTTP endpoints, account isolation, Node tests, TypeScript, FastAPI, Chromium layouts, offline OCR and PDF download. The local Worker uses disposable credentials. Gemini and push provider responses are simulated.
+2. **CD** runs after both jobs succeed on a push or manual run. It validates the SHA-256 digest, checks the packaged files and commit ID, dry-runs Wrangler and retains the versioned release archive for 14 days. Branch pushes stop here unless the branch is main.
+3. **Cloudflare** deploys successful main builds only. It checks that the commit is still current, verifies the archive and passes runtime bindings via a temporary file. It then checks the public workers.dev home page and the revision reported by /api/health. A failed live check after publication does not roll back a deployment automatically.
+
+After changing secrets, use **Run workflow** on main. Protect main and restrict edits to workflows. Disable competing Cloudflare Git builds. The old deploy-haq branch trigger and Render hook are retired. For new features add automated cases under worker/tests or tests, extend tests/worker_api.mjs for HTTP changes and tests/worker_smoke.py for user journeys. A green run only covers the assertions included in the suite.
 
 Check the workflow log for the workers.dev address. Visit it in a fresh browser profile. The first screen should offer **Create a demo account** and **Explore as guest**. Confirm the Worker has the STORE Durable Object and the ten-minute Cron trigger. If the build stops, share the first failing step and redacted error only. Never share environment files, tokens, cookies or push endpoints.
 

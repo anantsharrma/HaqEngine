@@ -1,0 +1,57 @@
+name: HaqEngine CD
+on:
+  workflow_call:
+    inputs:
+      asset:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+    outputs:
+      asset:
+        value: ${{ jobs.release.outputs.asset }}
+      digest:
+        value: ${{ jobs.release.outputs.digest }}
+permissions:
+  contents: read
+jobs:
+  release:
+    name: Verify and promote the CI artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      asset: ${{ steps.publish.outputs.artifact-id }}
+      digest: ${{ inputs.digest }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.asset }}
+          merge-multiple: true
+      - name: Verify archive integrity and simulate deployment
+        env:
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          echo "$DIGEST  candidate.tgz" | sha256sum -c -
+          mkdir release
+          tar -xzf candidate.tgz -C release
+          mv candidate.tgz "haq-$GITHUB_SHA.tgz"
+          sha256sum "haq-$GITHUB_SHA.tgz" > SHA256SUMS
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
+          cd release
+          node -e 'const c=require("./wrangler.json"); if(c.vars.RELEASE_SHA!==process.env.GITHUB_SHA || c.name!=="haqengine" || !c.no_bundle) process.exit(1)'
+          test -s dist/index.html && test -s dist/sw.js && test -s dist/kyc.pdf
+          if find . -name '.env*' -o -name '.dev.vars*' -o -name '*.db' -o -name '*.secrets.json' | grep -q .; then exit 1; fi
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
+      - id: publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            haq-*.tgz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

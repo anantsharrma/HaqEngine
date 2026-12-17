@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-set -eu
-"$1" dev --local --ip 127.0.0.1 --port 8794 > "$RUNNER_TEMP/worker-test.log" 2>&1 &
+set -euo pipefail
+root=$PWD
+cd candidate
+node "$root/scripts/local.mjs"
+"$1" dev --local --ip 127.0.0.1 --port 8794 --inspector-port 0 > "$RUNNER_TEMP/worker-test.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" || true' EXIT
+trap 'kill "$pid" 2>/dev/null || true; rm -f .env' EXIT
 curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8794/ >/dev/null
-python tests/worker_smoke.py
+node --env-file=.env "$root/tests/worker_api.mjs"
+python "$root/tests/worker_smoke.py"

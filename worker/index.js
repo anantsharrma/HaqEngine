@@ -42,6 +42,9 @@ export default {
   },
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/health" && req.method === "GET") {
+      return reply({ status: "ok", revision: env.RELEASE_SHA || "local" });
+    }
     if (url.pathname.startsWith("/api/")) {
       if (req.headers.get("Origin") && req.headers.get("Origin") !== url.origin)
         return reply({}, 403);
