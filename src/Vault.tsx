@@ -29,6 +29,13 @@ export default function Vault({
 }) {
   const [msg, set] = useState(""),
     [pass, P] = useState("");
+  const active = React.useRef(true);
+  React.useEffect(
+    () => () => {
+      active.current = false;
+    },
+    [],
+  );
   async function action(save: boolean) {
     try {
       if (save) {
@@ -39,6 +46,7 @@ export default function Vault({
           await key(pass, salt),
           enc.encode(JSON.stringify(facts)),
         );
+        if (!active.current) return;
         localStorage.setItem(
           id,
           JSON.stringify([[...salt], [...iv], [...new Uint8Array(data)]]),
@@ -60,11 +68,12 @@ export default function Vault({
           )
         )
           throw Error();
-        restore(f);
+        if (active.current) restore(f);
       }
       P("");
       set("✓");
     } catch {
+      P("");
       set(
         t(
           "Check passphrase or saved data|पासफ़्रेज़ या डेटा जाँचें|संकेतशब्द किंवा माहिती तपासा|પાસફ્રેઝ અથવા માહિતી તપાસો",

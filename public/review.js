@@ -29,8 +29,18 @@ async function load() {
     add("h2", r.topic ? "Haryana" : "PMUY");
     add("pre", "Previous\n" + r.previous);
     add("pre", "Candidate\n" + r.body);
-    add("button", "Gemini • public summary").onclick = async () =>
-      add("pre", await api("summarize/" + r.id, {}));
+    const summarize = add("button", "Gemini • public summary");
+    summarize.onclick = async () => {
+      summarize.disabled = true;
+      try {
+        const text = await api("summarize/" + r.id, {});
+        if (summarize.isConnected) add("pre", "AI draft • verify against source\n" + text);
+      } catch {
+        el("statusline").textContent = "Summary unavailable. Check server configuration or review manually.";
+      } finally {
+        summarize.disabled = false;
+      }
+    };
     const note = add("input", "");
     note.placeholder = "Reviewed public note";
     for (const approve of [true, false])

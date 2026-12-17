@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "pages": "npm test && tsc --noEmit && node prepare.mjs && vite build --mode pages && node pages.mjs",
     "test": "node --test tests/*.mjs",
     "build": "tsc --noEmit && node prepare.mjs && vite build && node cache.mjs",
     "format": "prettier --write src *.mjs tests"

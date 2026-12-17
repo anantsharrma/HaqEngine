@@ -44,3 +44,19 @@ test("voice confirmation values", () => {
   assert.equal(answer("₹ not sure", false), undefined);
   assert.equal(answer("पचास हजार", false), "50000");
 });
+
+import { listen } from "../src/voice.ts";
+test("voice requires local recognition and fails closed", () => {
+  let started = false, failed = false;
+  globalThis.window = {SpeechRecognition: class { start(){started=true;} }};
+  try {
+    listen("hi-IN",()=>{},()=>{failed=true;});
+    assert.ok(failed && !started);
+    window.SpeechRecognition = class {
+      processLocally = false;
+      start(){started=this.processLocally && this.lang==="hi-IN";}
+    };
+    listen("hi-IN",()=>{},()=>{});
+    assert.ok(started);
+  } finally { delete globalThis.window; }
+});

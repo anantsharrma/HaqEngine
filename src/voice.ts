@@ -49,12 +49,19 @@ export function listen(
     (window as any).SpeechRecognition ||
     (window as any).webkitSpeechRecognition;
   if (!api) return fail();
-  const rec = new api();
-  rec.lang = locale;
-  rec.onresult = (e: any) => done(e.results[0][0].transcript);
-  rec.onerror = fail;
-  rec.start();
-  return rec;
+  try {
+    const rec = new api();
+    if (!("processLocally" in rec)) return fail();
+    rec.processLocally = true;
+    if (rec.processLocally !== true) return fail();
+    rec.lang = locale;
+    rec.onresult = (e: any) => done(e.results[0][0].transcript);
+    rec.onerror = fail;
+    rec.start();
+    return rec;
+  } catch {
+    return fail();
+  }
 }
 export function speak(s: string, lang: string) {
   if (!window.speechSynthesis) return false;

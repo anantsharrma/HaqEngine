@@ -51,6 +51,8 @@ export default function Docs({
           )}
         </p>
         <input
+          autoComplete="off"
+          spellCheck={false}
           type="file"
           disabled={busy}
           accept="image/png,image/jpeg,application/pdf"
@@ -76,7 +78,11 @@ export default function Docs({
         >
           {t("Example|उदाहरण|उदाहरण|ઉદાહરણ")}
         </button>
-        {busy ? "…" : <textarea aria-label="OCR" readOnly value={raw} />}
+        {busy ? (
+          "…"
+        ) : (
+          <textarea spellCheck={false} aria-label="OCR" readOnly value={raw} />
+        )}
         {err && (
           <p role="alert">
             {t(
@@ -94,6 +100,8 @@ export default function Docs({
               ][i],
             )}
             <input
+              autoComplete="off"
+              spellCheck={false}
               value={v}
               type={i === 2 ? "date" : "text"}
               onChange={(e) => {
@@ -111,6 +119,8 @@ export default function Docs({
         )}
         <label>
           <input
+            autoComplete="off"
+            spellCheck={false}
             type="checkbox"
             checked={ok}
             onChange={(e) => O(e.target.checked)}

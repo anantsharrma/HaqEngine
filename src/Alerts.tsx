@@ -1,14 +1,33 @@
 import React, { useEffect, useState as state } from "react";
-import { schemes } from "./rules";
+import { schemes, portals } from "./rules";
 export default function Alerts({ t }: { t: (s: string) => string }) {
   const [data, set] = state<any>(),
     [msg, M] = state("");
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") return;
     fetch("/api/news")
       .then((r) => r.json())
       .then(set)
       .catch(() => M("Offline"));
   }, []);
+  if (import.meta.env.MODE === "pages")
+    return (
+      <section className="panel">
+        <h1>{t("Scheme updates|योजना अपडेट|योजना बदल|યોજના અપડેટ")}</h1>
+        <p>
+          {t(
+            "Notifications are off. Check the official sites for updates.|सूचनाएँ बंद हैं। आधिकारिक वेबसाइट देखें।|सूचना बंद आहेत. अधिकृत संकेतस्थळ पहा.|સૂચનાઓ બંધ છે. અધિકૃત વેબસાઇટ જુઓ.",
+          )}
+        </p>
+        {schemes.map((s, i) => (
+          <p key={i}>
+            <a href={portals[i]} target="_blank" rel="noreferrer">
+              {t(s)} ↗
+            </a>
+          </p>
+        ))}
+      </section>
+    );
   async function toggle(id: number) {
     try {
       const reg = await navigator.serviceWorker.ready;

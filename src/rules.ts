@@ -10,7 +10,7 @@ export const schemes = [
 ];
 export const portals = [
   "https://www.pmuy.gov.in/ujjwala2.html",
-  "https://socialjusticehry.gov.in/old-age-samman-allowance/",
+  "https://socialjusticehry.gov.in/old-age-samman-allowance-scheme/",
 ];
 const gaz =
   "https://cdnbbsr.s3waas.gov.in/s392bbd31f8e0e43a7da8a6295b251725f/uploads/";

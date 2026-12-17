@@ -57,6 +57,15 @@ function App() {
     [draft, D] = state<Facts | null>(null),
     [rec, R] = state<any>(),
     [session, reset] = state(0);
+  React.useEffect(
+    () => () => {
+      if (rec) {
+        rec.onresult = rec.onerror = null;
+        rec.abort();
+      }
+    },
+    [rec],
+  );
   const err = () => {
     R(null);
     alert(
@@ -88,7 +97,7 @@ function App() {
     if (
       !confirm(
         t(
-          "Browser speech may send audio to its provider. Use fictional details only.|ब्राउज़र आवाज़ बाहर भेज सकता है। केवल काल्पनिक जानकारी दें।|ब्राउझर आवाज पाठवू शकतो. फक्त काल्पनिक माहिती वापरा.|બ્રાઉઝર અવાજ બહાર મોકલી શકે છે. ફક્ત કાલ્પનિક માહિતી આપો.",
+          "Use on-device dictation? If unavailable, type fictional answers.|डिवाइस पर बोलें? सुविधा न हो तो काल्पनिक उत्तर लिखें।|डिव्हाइसवर बोला. सुविधा नसल्यास काल्पनिक उत्तरे लिहा.|ઉપકરણ પર બોલો. સુવિધા ન હોય તો કાલ્પનિક જવાબ લખો.",
         ),
       )
     )
@@ -167,7 +176,7 @@ function App() {
           <small>
             EN2–53 /{" "}
             {t(
-              "Independent demo · Use fictional data|डेमो · काल्पनिक डेटा|प्रात्यक्षिक · काल्पनिक माहिती|ડેમો · કાલ્પનિક માહિતી",
+              "Demo · Fictional data only · Clears after 5 min idle|डेमो · काल्पनिक डेटा|प्रात्यक्षिक · काल्पनिक माहिती|ડેમો · કાલ્પનિક માહિતી",
             )}
           </small>
           <button
@@ -211,6 +220,8 @@ function App() {
             <section className="panel">
               <div className="line">
                 <input
+                  autoComplete="off"
+                  spellCheck={false}
                   aria-label={prompt}
                   value={text}
                   onChange={(e) => {
@@ -237,6 +248,8 @@ function App() {
                       <label key={k}>
                         {t(labels[k as keyof typeof labels])}
                         <input
+                          autoComplete="off"
+                          spellCheck={false}
                           value={v}
                           onChange={(e) => D({ ...draft, [k]: e.target.value })}
                         />
@@ -395,7 +408,13 @@ function App() {
                         <option value="0">{no}</option>
                       </select>
                     ) : (
-                      <input {...props} inputMode="decimal" placeholder="—" />
+                      <input
+                        autoComplete="off"
+                        spellCheck={false}
+                        {...props}
+                        inputMode="decimal"
+                        placeholder="—"
+                      />
                     )}
                   </div>
                 );
@@ -435,5 +454,32 @@ function App() {
   );
 }
 document.documentElement.lang = langs[Number(localStorage.lang) || 0];
-createRoot(document.getElementById("root")!).render(<App />);
+function Session() {
+  const [epoch, restart] = state(0);
+  React.useEffect(() => {
+    let timer: number;
+    const clear = () => {
+      window.speechSynthesis?.cancel();
+      restart((n) => n + 1);
+    };
+    const arm = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(clear, 300000);
+    };
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) clear();
+    };
+    window.addEventListener("pageshow", restore);
+    const events = ["pointerdown", "keydown", "input", "scroll"];
+    events.forEach((e) => window.addEventListener(e, arm));
+    arm();
+    return () => {
+      clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, arm));
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  return <App key={epoch} />;
+}
+createRoot(document.getElementById("root")!).render(<Session />);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");

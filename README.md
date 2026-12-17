@@ -22,7 +22,7 @@ Build downloads the [official KYC PDF](https://www.pmuy.gov.in/documents/Ujjwala
 
 ## Rehearsal
 
-1. Select English, Hindi, Marathi or Gujarati. Try “I am 65 years old, pension 2000”. Confirm parsed values. Browser dictation may send audio to its vendor, asks permission and can fail. Typed input always works. Read-aloud needs matching local system voices. Parsing covers selected labels and numbers only.
+1. Select English, Hindi, Marathi or Gujarati. Try “I am 65 years old, pension 2000”. Confirm parsed values. Dictation requires browser support for on-device recognition and a local language pack. The app refuses remote recognition. Typed input always works. Read-aloud needs matching local system voices. Parsing covers selected labels and numbers only.
 2. Open Ujjwala. Load the fictional example. Change KCC from 50000 to 50001 and back. Follow the original source link. Confirm all conditions yourself before relying on any calculation.
 3. Open Documents. Select a fictional first-page text PDF with “Name: DEMO TEST” or use Example. Compare a supplied birth date against age, correct the extracted Latin names, confirm and download. The watermark is intentional. Only first name and surname are overlaid. No signatures, submission or identity authentication.
 4. Open Haryana, load the sample and switch between snapshots. The income condition changes after April 2023. The November 2025 example shows ₹1200 potential difference on a qualifying pension of ₹2000. Earlier existing pension cases go to manual review. Enter age for the selected date.
@@ -51,8 +51,16 @@ The workflow checks PRs and main, then triggers the configured release on main o
 
 ## Code map and limits
 
-- src/rules.ts owns bilingual and regional labels, dated rules and sources. [PMUY](https://www.pmuy.gov.in/ujjwala2.html) and [Haryana](https://socialjusticehry.gov.in/old-age-samman-allowance/) remain the authorities.
+- src/rules.ts owns bilingual and regional labels, dated rules and sources. [PMUY](https://www.pmuy.gov.in/ujjwala2.html) and [Haryana](https://socialjusticehry.gov.in/old-age-samman-allowance-scheme/) remain the authorities.
 - src/voice.ts handles browser dictation, local number normalization and speech. src/Vault.tsx stores a passphrase-encrypted profile with PBKDF2 and AES-GCM. The UI does not infer legal identity from language.
 - src/documents.ts runs PDF.js, Tesseract.js and pdf-lib in the browser. OCR is imperfect. First page only, no cross-file authentication. Avoid untrusted files.
 - server.py exposes a FastAPI factory, review endpoints, subscriptions and content checks. Use a dedicated disposable DB_PATH. The admin bearer token is for one operator. No public production deployment with real users before durable encrypted storage, rate limiting, access control, privacy and legal review.
 - No India-wide coverage, automatic portal upload, family accounts, personalized background scoring or government status integration. Regional translations and speech require native-speaker review on target phones.
+
+## Privacy and verification
+
+Use fictional inputs only. Active screens reset after five minutes of inactivity. Saved encrypted profiles and downloaded drafts survive the reset. Delete both on shared devices. Local storage and browser extensions remain part of the trust boundary.
+
+Run `python verify_gemini.py` after installing requirements and building. This optional live test sends a fictional notice to Gemini and can use API quota. It reads GEMINI_API_KEY from the environment or .env, or prompts privately in a terminal. Never put secrets in chat, frontend variables, commits or screenshots. Verify that the English and Hindi drafts preserve age 65. This test publishes nothing.
+
+For the separate static demo run `npm run pages` then `python tests/pages.py` with Playwright Chromium installed. This replaces dist. Restore the full local app with `npm run build`. The static build has no admin API, monitoring, push subscriptions or Gemini. It links to the official sites for updates. The browser test simulates Pages headers and tests offline OCR, PDF generation, profile encryption and network destinations. It cannot certify all browser behavior.
