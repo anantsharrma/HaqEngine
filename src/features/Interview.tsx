@@ -1,12 +1,13 @@
+import { Narrator, silence } from "./Narrator";
 import { questionText } from "../services/prompts";
 import { CloudMic } from "./CloudMic";
 import { assessment } from "../services/catalog";
-import React, { useEffect, useRef, useState } from "react";
-import { Mic, Volume2, ArrowRight } from "lucide-react";
+import React, { useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { questions, valid, numeric } from "../services/catalog";
 import { api } from "../services/api";
-import { type Facts, langs, translate } from "../rules";
-import { parse, answer, listen, speak } from "../voice";
+import { type Facts, translate } from "../rules";
+import { parse, answer } from "../voice";
 export function Interview({
   f,
   save,
@@ -28,10 +29,7 @@ export function Interview({
     [s, S] = useState(""),
     [msg, M] = useState(""),
     [draft, D] = useState<Facts>({}),
-    [busy, B] = useState(false),
-    [reading, R] = useState(false),
-    [listening, L] = useState(false);
-  const mic = useRef<any>(null);
+    [busy, B] = useState(false);
   const { needed, complete, matches, manual } = assessment(f, user.extras);
   const [suggested, suggest] = useState("");
   const [guided, guide] = useState(false);
@@ -66,75 +64,6 @@ export function Interview({
   const hint = t(
     "Type a reply or use your microphone|उत्तर लिखें या बोलें|लिहा किंवा बोला|લખો અથવા બોલો",
   );
-  const unavailable = t(
-    "Local voice unavailable. Please type.|आवाज़ उपलब्ध नहीं। लिखें।|आवाज उपलब्ध नाही. लिहा.|અવાજ ઉપલબ્ધ નથી. લખો.",
-  );
-  const player = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    if (!reading || !key) return;
-    if (speak(title, langs[l])) return () => window.speechSynthesis?.cancel();
-    if (!user.cloudVoice) {
-      M(unavailable);
-      R(false);
-      return;
-    }
-    let cancelled = false;
-    api("read", { field: key, lang: l }, user.token)
-      .then(async ({ audio }) => {
-        if (cancelled) return;
-        const sound = new Audio("data:audio/wav;base64," + audio);
-        player.current = sound;
-        await sound.play();
-      })
-      .catch(() => {
-        if (!cancelled) {
-          M(unavailable);
-          R(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-      player.current?.pause();
-      player.current = null;
-    };
-  }, [title, reading, l, key]);
-  useEffect(
-    () => () => {
-      if (mic.current) {
-        mic.current.onresult = null;
-        mic.current.abort();
-      }
-      window.speechSynthesis?.cancel();
-    },
-    [],
-  );
-  function dictate() {
-    player.current?.pause();
-    if (mic.current) {
-      mic.current.stop();
-      return;
-    }
-    window.speechSynthesis?.cancel();
-    const r = listen(
-      langs[l],
-      (v) => {
-        S(v);
-        D({});
-      },
-      () => {
-        M(unavailable);
-        L(false);
-      },
-    );
-    if (r) {
-      L(true);
-      mic.current = r;
-      r.onend = () => {
-        mic.current = null;
-        L(false);
-      };
-    }
-  }
   function commit(data: Facts) {
     const next = { ...f, ...data };
     if (next.children && next.family && +next.children >= +next.family) {
@@ -227,17 +156,17 @@ export function Interview({
                     String(keys.indexOf(key) + 1).padStart(2, "0")
                   : t("Summary|सारांश|सारांश|સારાંશ")}
             </small>
-            <button
-              className="chip"
-              aria-pressed={reading}
-              onClick={() => {
-                if (reading) window.speechSynthesis?.cancel();
-                R(!reading);
-              }}
-            >
-              <Volume2 size={17} />
-              {reading ? t("Mute|बंद|बंद|બંધ") : t("Read aloud|सुनें|ऐका|સાંભળો")}
-            </button>
+            <Narrator
+              l={l}
+              field={
+                key ||
+                (!complete
+                  ? "skipped"
+                  : matches.length
+                    ? "documents"
+                    : "complete")
+              }
+            />
           </div>
           {turns.length > 0 && (
             <details className="why">
@@ -291,14 +220,18 @@ export function Interview({
                     if (e.key === "Enter" && s) review();
                   }}
                 />
-                <button
-                  aria-label="Microphone"
+                <CloudMic
+                  key={l + key}
+                  onStart={silence}
+                  l={l}
+                  token={user.token}
                   disabled={busy}
-                  className="chip"
-                  onClick={dictate}
-                >
-                  {listening ? "◼" : <Mic size={18} />}
-                </button>
+                  reply={(v) => {
+                    S(v);
+                    D({});
+                    M("");
+                  }}
+                />
                 <button
                   className="primary"
                   disabled={busy || !s.trim()}
@@ -326,19 +259,6 @@ export function Interview({
                     : t("Skip for now|अभी छोड़ें|आत्ता वगळा|હમણાં છોડો")}{" "}
                   →
                 </button>
-                {user.cloudVoice && (
-                  <CloudMic
-                    key={l + key}
-                    onStart={() => player.current?.pause()}
-                    l={l}
-                    token={user.token}
-                    reply={(v) => {
-                      S(v);
-                      D({});
-                      M("");
-                    }}
-                  />
-                )}
               </div>
               <p role="status">{busy ? "…" : msg}</p>
               {!!Object.keys(draft).length && (

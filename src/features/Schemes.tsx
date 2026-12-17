@@ -1,3 +1,4 @@
+import { Coverage } from "./Coverage";
 import React, { useState } from "react";
 import {
   Flame,
@@ -33,6 +34,7 @@ export function Schemes({
   return (
     <section className="directory">
       <h1>{t("Schemes|योजनाएँ|योजना|યોજનાઓ")}</h1>
+      <Coverage matches={results} l={l} />
       <div className="tools">
         <label>
           <Search size={18} />

@@ -5,15 +5,40 @@ export function Staff() {
   const [token, T] = useState(""),
     [data, D] = useState<any>(),
     [msg, M] = useState("");
-  async function run(action: string, url = "", rules?: any) {
+  const [query, search] = useState(""),
+    [offset, page] = useState(0);
+  async function run(action: string, url = "", rules?: any, start = offset) {
     M("Working…");
     try {
+      if (action === "compare") {
+        const { before, after } = await api("staff/compare", { url }, token);
+        M(
+          "Earlier excerpt or PDF digest\n" +
+            before +
+            "\n\nLatest excerpt or PDF digest\n" +
+            after,
+        );
+        return;
+      }
       if (action === "summary") {
         const result = await api("staff/summary", { url }, token);
         M("Gemini draft • verify against source — " + result.summary);
         return;
       }
-      D(await api("staff/" + action, { url, rules }, token));
+      D(
+        await api(
+          "staff/" + action,
+          {
+            url,
+            rules,
+            hash: action === "ack" ? rules : undefined,
+            query,
+            offset: start,
+          },
+          token,
+        ),
+      );
+      page(start);
       M("Review the official page before publishing criteria.");
     } catch (e) {
       M((e as Error).message);
@@ -40,14 +65,38 @@ export function Staff() {
           </button>
           <a href="/">Exit</a>
         </div>
-        <p role="status">{msg}</p>
+        <pre className="sourceDiff" role="status">
+          {msg}
+        </pre>
         {data?.report.map((x: any) => (
           <p key={x.url}>
             <a target="_blank" rel="noreferrer" href={x.url}>
               {x.url}
             </a>{" "}
-            · {x.status}
-            {x.status !== "Unavailable" && (
+            · {x.status} · {x.kind}{" "}
+            {x.checked ? new Date(x.checked).toLocaleString() : ""}
+            {x.changed > 0 && (
+              <>
+                <button className="chip" onClick={() => run("compare", x.url)}>
+                  Compare snapshots
+                </button>
+                <button
+                  className="chip"
+                  disabled={!!x.failed}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "I verified the official amendment. The current screening rules are accurate.",
+                      )
+                    )
+                      run("ack", x.url, x.hash);
+                  }}
+                >
+                  Mark reviewed
+                </button>
+              </>
+            )}
+            {x.kind === "HTML" && (
               <button className="chip" onClick={() => run("summary", x.url)}>
                 Summarize public text
               </button>
@@ -67,6 +116,31 @@ export function Staff() {
             </p>
           ))}
         </details>
+        {data && (
+          <div className="row">
+            <input
+              type="search"
+              placeholder="Filter by name or official URL"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            <button onClick={() => run("list", "", undefined, 0)}>
+              Search
+            </button>
+            <button
+              disabled={!offset}
+              onClick={() => run("list", "", undefined, offset - 50)}
+            >
+              Previous
+            </button>
+            <button
+              disabled={data.rows.length < 50}
+              onClick={() => run("list", "", undefined, offset + 50)}
+            >
+              Next
+            </button>
+          </div>
+        )}
         {data?.rows.map((x: any) => (
           <form
             className="panel"

@@ -37,6 +37,8 @@ function demo() {
 }
 const credentials = { alias: "demos", proof: "a".repeat(64) };
 const facts = {
+  everTax: "1",
+  informal: "0",
   woman: "0",
   age: "40",
   family: "4",
@@ -104,7 +106,7 @@ test("insurance age boundaries and incomplete answers", () => {
   ])
     assert.deepEqual(
       screen({ ...facts, age: String(age) })
-        .slice(2)
+        .slice(2, 4)
         .map((x) => x.status === "possible"),
       [a, b],
     );
@@ -321,7 +323,7 @@ test("completion gate, read receipts and storage pruning follow confirmed answer
   const saved = await req("save", { facts }, token);
   assert.equal(saved.inbox.length, 2);
   await req("seen", { seen: saved.checked }, token);
-  const changed = await req("save", { facts: { ...facts, bank: "0" } }, token);
+  const changed = await req("save", { facts: { ...facts, debit: "0" } }, token);
   assert.deepEqual(changed.matches, []);
   assert.deepEqual(changed.inbox, []);
   const again = await req("login", credentials);
@@ -352,4 +354,121 @@ test("speech output only uses public localized prompts", async (t) => {
     ).audio,
     "UklGRg==",
   );
+});
+
+import { audioResponse } from "../services/speech.js";
+import {
+  candidate,
+  fingerprintPDF,
+  record,
+  report,
+  safeURL,
+} from "../services/sources.js";
+import { questions } from "../../src/services/catalog.ts";
+import { questionText } from "../../src/services/prompts.ts";
+test("every localized prompt plays without a local voice, caches and supports byte ranges", async (t) => {
+  const { db, env } = demo();
+  env.SARVAM_API_KEY = "fake";
+  let hits = 0;
+  t.mock.method(globalThis, "fetch", async (_, opts) => {
+    hits++;
+    const b = JSON.parse(opts.body);
+    assert(b.text && b.language_code);
+    return Response.json({ audios: [btoa("RIFFwavdata")] });
+  });
+  for (const lang of [0, 1, 2, 3]) {
+    for (const field of [
+      "situation",
+      "complete",
+      "documents",
+      "skipped",
+      "review",
+      "excluded",
+      "possible",
+      ...Object.keys(questions),
+    ]) {
+      const url =
+        "https://test.invalid/api/audio?field=" + field + "&lang=" + lang;
+      if (lang)
+        assert.notEqual(questionText(field, lang), questionText(field, 0));
+      const old = hits;
+      assert.equal(
+        (await audioResponse(db, env, new Request(url))).status,
+        200,
+      );
+      const part = await audioResponse(
+        db,
+        env,
+        new Request(url, { headers: { Range: "bytes=0-1" } }),
+      );
+      assert.equal(part.status, 206);
+      assert.equal(await part.text(), "RI");
+      assert.equal(hits, old + 1);
+    }
+  }
+  await assert.rejects(
+    audioResponse(
+      db,
+      env,
+      new Request("https://test.invalid/api/audio?field=private&lang=2"),
+    ),
+    { code: 400 },
+  );
+});
+test("same-URL PDF revision queues review, preserves last success after failure, alerts once", async () => {
+  const { db, req } = demo(),
+    url = "https://www.pmuy.gov.in/example.pdf",
+    owner = screen(facts)[2].url;
+  const { token } = await req("register", credentials);
+  const saved = await req("save", { facts }, token);
+  db.run("INSERT INTO watch(url,owner) VALUES(?,?)", url, owner);
+  const current = () => db.run("SELECT * FROM watch")[0];
+  const pdf = async (v) => ({
+    kind: "PDF",
+    hash: await fingerprintPDF(
+      new TextEncoder().encode("%PDF-" + v.repeat(200)).buffer,
+    ),
+  });
+  record(db, current(), await pdf("a"), 10);
+  record(db, current(), await pdf("b"), 20);
+  record(db, current(), null, 30);
+  assert.equal(report(db)[0].status, "Review change");
+  assert.equal(current().checked, 20);
+  assert.equal(current().failed, 1);
+  const changed = await req("rescan", {}, token);
+  assert.notDeepEqual(changed.matches, saved.matches);
+  assert.deepEqual((await req("rescan", {}, token)).inbox, changed.inbox);
+  await assert.rejects(
+    fingerprintPDF(new TextEncoder().encode("<html>").buffer),
+  );
+});
+test("restrict discovery to official sources and hold unreviewed listings", () => {
+  const { db } = demo();
+  assert.equal(
+    safeURL("https://financialservices.gov.in.example.org"),
+    undefined,
+  );
+  assert(!candidate(db, "https://www.myscheme.gov.in/other", "wrong"));
+  assert(candidate(db, "https://www.myscheme.gov.in/schemes/abc", "Scheme"));
+  assert.equal(db.run("SELECT * FROM candidates")[0].rules, null);
+});
+test("additional pension and basic account checks enforce independent income criteria", () => {
+  const p = {
+    ...facts,
+    everTax: "0",
+    citizen: "1",
+    informal: "1",
+    insured: "0",
+    tax: "0",
+    earnings: "15000",
+  };
+  assert.deepEqual(
+    screen(p)
+      .slice(4)
+      .map((x) => x.status),
+    ["possible", "excluded", "possible"],
+  );
+  assert.equal(screen({ ...p, earnings: "15001" })[6].status, "excluded");
+  assert.equal(screen({ ...p, age: "41" })[4].status, "excluded");
+  assert.equal(screen({ ...p, bank: "0" })[5].status, "possible");
 });

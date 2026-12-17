@@ -998,3 +998,36 @@ nav button {
     top: 1px;
   }
 }
+.coverage {
+  margin: 16px 0;
+  font-size: 14px;
+  color: var(--sub);
+  line-height: 1.6;
+}
+.coverage summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.coverage div {
+  border-bottom: 1px solid #d8dfeb;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.coverage small {
+  display: block;
+}
+.coverage [role="status"] {
+  background: #fff6dc;
+  color: #724412;
+  padding: 12px;
+}
+.interview .line .chip {
+  white-space: nowrap;
+}
+.sourceDiff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+  font: inherit;
+}

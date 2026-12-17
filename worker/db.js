@@ -20,6 +20,10 @@ export function database(sql) {
   run(
     "CREATE TABLE IF NOT EXISTS receipts(account TEXT PRIMARY KEY, seen INTEGER)",
   );
+  run(
+    "CREATE TABLE IF NOT EXISTS watch(url TEXT PRIMARY KEY,owner TEXT,kind TEXT,hash TEXT,checked INTEGER DEFAULT 0,due INTEGER DEFAULT 0,failed INTEGER DEFAULT 0,changed INTEGER DEFAULT 0)",
+  );
+  run("CREATE INDEX IF NOT EXISTS watch_due ON watch(due)");
   const get = (k) => run("SELECT value FROM meta WHERE id=?", k)[0]?.value;
   const set = (k, v) =>
     run("INSERT OR REPLACE INTO meta VALUES(?,?)", k, String(v));

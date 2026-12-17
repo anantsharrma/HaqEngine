@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { audioResponse } from "./services/speech.js";
 import { database } from "./db.js";
 import { route } from "./routes/accounts.js";
 import { tick } from "./services/scan.js";
@@ -9,10 +10,23 @@ export class Registry extends DurableObject {
     this.db = database(ctx.storage.sql);
   }
   async runScan() {
+    if (!this.db.get("watchInitialized")) {
+      this.db.set("last", 0);
+      this.db.set("watchInitialized", 1);
+    }
     await tick(this.db, this.env);
   }
   async fetch(req) {
     try {
+      if (req.method === "GET" && new URL(req.url).pathname === "/api/audio") {
+        ensure(
+          !["cross-site", "same-site"].includes(
+            req.headers.get("Sec-Fetch-Site"),
+          ),
+          403,
+        );
+        return await audioResponse(this.db, this.env, req);
+      }
       ensure(
         req.method === "POST" &&
           req.headers.get("Content-Type") === "application/json",
@@ -20,11 +34,22 @@ export class Registry extends DurableObject {
       );
       ensure(
         Number(req.headers.get("Content-Length") ?? 99999) <=
-          (new URL(req.url).pathname === "/api/speech" ? 910000 : 8192),
+          (["/api/speech", "/api/guest-speech"].includes(
+            new URL(req.url).pathname,
+          )
+            ? 910000
+            : 8192),
         413,
       );
       const b = await req.json().catch(() => null);
       ensure(b && typeof b === "object" && !Array.isArray(b));
+      if (
+        req.headers.has("CF-Ray") &&
+        new URL(req.url).pathname === "/api/coverage" &&
+        !this.db.get("watchInitialized")
+      ) {
+        this.ctx.waitUntil(this.runScan());
+      }
       return reply(
         await route(
           this.db,

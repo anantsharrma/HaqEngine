@@ -1,87 +1,13 @@
 import { buildPushHTTPRequest } from "@pushforge/builder";
-import { cycle, directory, gates } from "../config.js";
+import { cycle, gates } from "../config.js";
 import { assessment, valid } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
-import { b64, security, digest } from "./security.js";
-import { portals } from "../../src/rules.ts";
+import { b64, security } from "./security.js";
+import { discover } from "./sources.js";
 export function reviewed(db) {
   return db
     .run("SELECT * FROM candidates WHERE rules IS NOT NULL ORDER BY url")
     .map((r) => ({ ...r, rules: JSON.parse(r.rules) }));
-}
-export async function discover(db) {
-  const report = [];
-  for (const url of [
-    directory,
-    ...portals,
-    "https://financialservices.gov.in/pmsby",
-    "https://financialservices.gov.in/pmjjby",
-    ...reviewed(db)
-      .map((x) => x.url)
-      .slice(0, 30),
-  ]) {
-    try {
-      const response = await fetch(url, {
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      });
-      ensure(
-        response.ok &&
-          Number(response.headers.get("Content-Length") || 0) < 2000000,
-      );
-      let text = "",
-        links = [],
-        link;
-      const parser = new HTMLRewriter()
-        .on(".gen-list a[href]", {
-          element(e) {
-            const href = new URL(e.getAttribute("href"), url);
-            link = { url: href.href, title: "" };
-            if (
-              href.origin === new URL(directory).origin &&
-              /^\/[a-z0-9-]+\/$/.test(href.pathname) &&
-              !portals.includes(href.href)
-            )
-              links.push(link);
-          },
-          text(t) {
-            if (link) link.title += t.text;
-          },
-        })
-        .on("body", {
-          text(t) {
-            if (text.length < 250000) text += t.text;
-          },
-        });
-      await parser.transform(response).arrayBuffer();
-      const clean = text.replace(/\s+/g, " ").trim();
-      ensure(clean.length > 500);
-      if (url === directory) {
-        ensure(links.length);
-        for (const l of links)
-          if (l.title.trim())
-            db.run(
-              "INSERT OR IGNORE INTO candidates(url,title) VALUES(?,?)",
-              l.url,
-              l.title.trim().slice(0, 140),
-            );
-      }
-      db.set("excerpt:" + url, clean.slice(0, 8000));
-      const hash = await digest(clean),
-        before = db.get(url);
-      if (before && before !== hash) db.set("pending:" + url, hash);
-      db.set(url, hash);
-      report.push({
-        url,
-        status: db.get("pending:" + url) ? "Review change" : "Checked",
-      });
-    } catch {
-      report.push({ url, status: "Unavailable" });
-    }
-  }
-  db.set("report", JSON.stringify(report));
-  db.set("last", Date.now());
-  return report;
 }
 export function approve(db, { url, rules }) {
   ensure(db.run("SELECT title FROM candidates WHERE url=?", url)[0]);
@@ -103,6 +29,7 @@ export function approve(db, { url, rules }) {
     url,
   );
   db.set("pending:" + url, "");
+  db.run("UPDATE watch SET changed=0 WHERE url=?", url);
   db.run("UPDATE accounts SET due=0 WHERE vault IS NOT NULL");
 }
 export async function vapid(db, sec) {
@@ -169,10 +96,28 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
     : { matches: [], inbox: [] };
   const f = facts ?? prev.facts;
   const { matches: results, complete } = assessment(f, reviewed(db));
-  const matches = results.map((r) => r.url + "#" + r.rev);
+  const revisions = new Map(
+    db
+      .run(
+        "SELECT owner,max(changed) stamp FROM watch WHERE changed>0 GROUP BY owner",
+      )
+      .map((x) => [x.owner, x.stamp]),
+  );
+  const matches = results.map(
+    (r) =>
+      r.url +
+      "#" +
+      r.rev +
+      (revisions.has(r.url) ? "@" + revisions.get(r.url) : ""),
+  );
   const fresh = results
     .filter((r, i) => !prev.matches.includes(matches[i]))
-    .map((r) => ({ title: r.title, url: r.url, at: now }));
+    .map((r) => ({
+      title: r.title,
+      url: r.url,
+      at: now,
+      sourceChange: revisions.has(r.url),
+    }));
   const retained = new Map(prev.inbox.map((item) => [item.url, item]));
   const current = results.flatMap((r) =>
     retained.has(r.url) && !fresh.some((item) => item.url === r.url)
@@ -191,7 +136,7 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
     encrypted,
     now,
     now + cycle,
-    facts == null && row.due <= now ? 1 : fresh.length,
+    facts == null && row.due > 0 && row.due <= now ? 1 : fresh.length,
     row.id,
     row.vault,
   );
@@ -204,7 +149,11 @@ export async function tick(db, env) {
   db.run("DELETE FROM challenges WHERE expires<=?", now);
   db.run("DELETE FROM limits WHERE expires<=?", now);
   db.run("DELETE FROM sessions WHERE expires<=?", now);
-  if (now - Number(db.get("last") || 0) >= cycle) await discover(db);
+  if (
+    now - Number(db.get("last") || 0) >= cycle ||
+    db.run("SELECT 1 FROM watch WHERE due<=? LIMIT 1", now).length
+  )
+    await discover(db);
   for (const row of db.run(
     "SELECT * FROM accounts WHERE due<=? AND vault IS NOT NULL ORDER BY due LIMIT 10",
     now,

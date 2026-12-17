@@ -21,12 +21,13 @@ with sync_playwright() as playwright:
         path = route.request.url.split("/api/")[1]
         calls.append((path, route.request.post_data_json))
         data = {
+            "coverage":{"sources":[],"count":0},
             "email/status": {"enabled": True},
             "email/start": {"challenge": "fixture"},
             "email/verify": {"token": "test", "ai": True, "cloudVoice": True, "extras": [],"checked":123,"profile":{"facts":{},"inbox":[{"url":"https://jansuraksha.gov.in/Forms-PMSBY.aspx","at":123,"title":"PMSBY"}]}},
             "seen":{"ok":True},
             "speech": {"transcript": "I am 40, male, with a bank account"},
-            "assistant": {"facts": {"age": "40", "woman": "0", "bank": "1"}, "nextTopic": "debit"},
+            "assistant": {"facts": {"age": "40", "woman": "0", "bank": "1","everTax":"1","informal":"0"}, "nextTopic": "debit"},
         }
         route.fulfill(json=data[path])
 

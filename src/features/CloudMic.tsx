@@ -6,8 +6,10 @@ export function CloudMic({
   token,
   reply,
   onStart,
+  disabled = false,
 }: {
   onStart: () => void;
+  disabled?: boolean;
   l: number;
   token: string;
   reply: (s: string) => void;
@@ -80,7 +82,7 @@ export function CloudMic({
           });
           if (!live.current) return;
           const result = await api(
-            "speech",
+            token ? "speech" : "guest-speech",
             { audio, mime: mimeType, lang: l },
             token,
           );
@@ -104,7 +106,12 @@ export function CloudMic({
     }
   }
   return (
-    <button type="button" disabled={status === "working"} onClick={record}>
+    <button
+      type="button"
+      className="chip"
+      disabled={(disabled && status !== "recording") || status === "working"}
+      onClick={record}
+    >
       {status === "working"
         ? "…"
         : status === "recording"

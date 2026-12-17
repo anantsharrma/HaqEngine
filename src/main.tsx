@@ -1,3 +1,5 @@
+import { Narrator, silence } from "./features/Narrator";
+import { CloudMic } from "./features/CloudMic";
 import { Schemes } from "./features/Schemes";
 import {
   UserRound,
@@ -190,6 +192,26 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
   const prompt = t(
     "Tell me about yourself|अपने बारे में बताइए|तुमच्याबद्दल सांगा|તમારા વિશે કહો",
   );
+  const acceptSpeech = (s: string) => {
+    if (id >= 0 && a.missing.length) {
+      const { key, rule } = a.missing[0];
+      const n = answer(s, ["Y", "N", "?"].includes(rule));
+      if (n === undefined) {
+        err();
+        return;
+      }
+      const display = ["Y", "N", "?"].includes(rule)
+        ? n === "1"
+          ? yes
+          : no
+        : n;
+      if (confirm(t(labels[key]) + " → " + display + " ?"))
+        F({ ...f, [key]: n });
+      return;
+    }
+    S(s);
+    D(parse(s));
+  };
   function mic() {
     if (rec) {
       rec.stop();
@@ -204,30 +226,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
       )
     )
       return;
-    const r = listen(
-      langs[l],
-      (s) => {
-        if (id >= 0 && a.missing.length) {
-          const { key, rule } = a.missing[0];
-          const n = answer(s, ["Y", "N", "?"].includes(rule));
-          if (n === undefined) {
-            err();
-            return;
-          }
-          const display = ["Y", "N", "?"].includes(rule)
-            ? n === "1"
-              ? yes
-              : no
-            : n;
-          if (confirm(t(labels[key]) + " → " + display + " ?"))
-            F({ ...f, [key]: n });
-          return;
-        }
-        S(s);
-        D(parse(s));
-      },
-      err,
-    );
+    const r = listen(langs[l], acceptSpeech, err);
     if (r) {
       r.onend = () => R(null);
       R(r);
@@ -577,30 +576,46 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                   {t(statuses[a.status])}{" "}
                   {a.amount > 0 ? " · ₹" + a.amount + "/mo" : ""}
                 </h2>
-                <button
-                  aria-label="Read"
-                  onClick={() =>
-                    speak(
-                      t(statuses[a.status]) +
-                        " " +
-                        (a.missing.length ? t(labels[a.missing[0].key]) : ""),
-                      langs[l],
-                    ) || err()
-                  }
-                >
-                  <Volume2 />
-                </button>
+                {worker ? (
+                  <Narrator
+                    l={l}
+                    field={a.missing[0]?.key || a.status}
+                    compact
+                  />
+                ) : (
+                  <button
+                    aria-label="Read"
+                    onClick={() =>
+                      speak(
+                        t(statuses[a.status]) +
+                          " " +
+                          (a.missing.length ? t(labels[a.missing[0].key]) : ""),
+                        langs[l],
+                      ) || err()
+                    }
+                  >
+                    <Volume2 />
+                  </button>
+                )}
               </div>
-              {a.status === "missing" && (
-                <button className="primary" onClick={mic}>
-                  <Mic />
-                  {rec
-                    ? t("Stop|रोकें|थांबा|બંધ")
-                    : t(
-                        "Answer by voice|बोलकर जवाब दें|बोलून उत्तर द्या|બોલીને જવાબ આપો",
-                      )}
-                </button>
-              )}
+              {a.status === "missing" &&
+                (worker ? (
+                  <CloudMic
+                    onStart={silence}
+                    token={user.token}
+                    l={l}
+                    reply={acceptSpeech}
+                  />
+                ) : (
+                  <button className="primary" onClick={mic}>
+                    <Mic />
+                    {rec
+                      ? t("Stop|रोकें|थांबा|બંધ")
+                      : t(
+                          "Answer by voice|बोलकर जवाब दें|बोलून उत्तर द्या|બોલીને જવાબ આપો",
+                        )}
+                  </button>
+                ))}
               {a.missing.length > 0 && (
                 <button
                   onClick={() =>
@@ -646,12 +661,16 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                         {ref} {rule === "Y" ? yes : rule === "N" ? no : rule}
                       </small>
                     </label>
-                    <button
-                      aria-label="Speak"
-                      onClick={() => speak(t(labels[key]), langs[l]) || err()}
-                    >
-                      <Volume2 size={17} />
-                    </button>
+                    {worker ? (
+                      <Narrator compact l={l} field={key} />
+                    ) : (
+                      <button
+                        aria-label="Speak"
+                        onClick={() => speak(t(labels[key]), langs[l]) || err()}
+                      >
+                        <Volume2 size={17} />
+                      </button>
+                    )}
                     {b ? (
                       <select {...props}>
                         <option value="">—</option>

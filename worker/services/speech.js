@@ -8,7 +8,7 @@ export async function transcribe(db, env, row, b) {
   ensure(
     Number.isInteger(b.lang) &&
       langs[b.lang] &&
-      ["audio/webm", "audio/mp4", "audio/ogg"].includes(b.mime) &&
+      ["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"].includes(b.mime) &&
       typeof b.audio === "string" &&
       b.audio.length >= 16 &&
       b.audio.length <= 900000 &&
@@ -52,7 +52,7 @@ export async function readPrompt(db, env, row, { field, lang }) {
   ensure(typeof field === "string" && Number.isInteger(lang) && langs[lang]);
   const text = questionText(field, lang);
   ensure(text);
-  limit(db, "read:" + row.id, 24);
+  limit(db, "read:" + row.id, 48);
   limit(db, "read-budget", 600, 86400000);
   const response = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
@@ -78,4 +78,58 @@ export async function readPrompt(db, env, row, { field, lang }) {
     503,
   );
   return { audio };
+}
+
+// Only public, allowlisted prompts can be cached. Recordings never enter this table.
+export async function audioResponse(db, env, request) {
+  const url = new URL(request.url),
+    field = url.searchParams.get("field"),
+    language = url.searchParams.get("lang");
+  ensure(
+    typeof field === "string" && language !== null && /^[0-3]$/.test(language),
+  );
+  const lang = Number(language),
+    text = questionText(field, lang);
+  ensure(text);
+  const cacheKey = "voice-v1:" + lang + ":" + field;
+  let data = db.get(cacheKey);
+  if (!data || db.get(cacheKey + ":text") !== text) {
+    const { audio } = await readPrompt(
+      db,
+      env,
+      { id: "public-" + lang },
+      { field, lang },
+    );
+    db.set(cacheKey, audio);
+    db.set(cacheKey + ":text", text);
+    data = audio;
+  }
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const headers = {
+    "Content-Type": "audio/wav",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+  };
+  const range = request.headers.get("Range");
+  if (!range) return new Response(bytes, { headers });
+  const part = /^bytes=(\d+)-(\d*)$/.exec(range);
+  if (!part) return new Response(null, { status: 416 });
+  const start = Number(part[1]),
+    end = Math.min(
+      bytes.length - 1,
+      part[2] ? Number(part[2]) : bytes.length - 1,
+    );
+  if (start > end)
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": "bytes */" + bytes.length },
+    });
+  return new Response(bytes.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      ...headers,
+      "Content-Range": "bytes " + start + "-" + end + "/" + bytes.length,
+    },
+  });
 }

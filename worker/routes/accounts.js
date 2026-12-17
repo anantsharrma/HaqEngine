@@ -1,15 +1,10 @@
+import { discover, report } from "../services/sources.js";
 import { transcribe, readPrompt } from "../services/speech.js";
 import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
 import { mailReady } from "../services/mail.js";
 import { security, digest, limit } from "../services/security.js";
-import {
-  reviewed,
-  scan,
-  subscription,
-  discover,
-  approve,
-} from "../services/scan.js";
+import { reviewed, scan, subscription, approve } from "../services/scan.js";
 import { extract, summarize } from "../services/assistant.js";
 import { valid } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
@@ -21,6 +16,25 @@ export async function route(db, env, request, path, b) {
     "ip:" + (request.headers.get("CF-Connecting-IP") || "local"),
   );
   limit(db, ip, 80);
+  if (path === "guest-speech") {
+    limit(db, "guest-mic:" + ip, 6, 600000);
+    return transcribe(db, env, { id: ip }, b);
+  }
+  if (path === "coverage")
+    return {
+      sources: report(db).map(
+        ({ url, owner, status, checked, changed, failed }) => ({
+          url,
+          owner,
+          status,
+          checked,
+          changed,
+          failed,
+        }),
+      ),
+      count: db.run("SELECT count(*) n FROM candidates WHERE rules IS NULL")[0]
+        .n,
+    };
   if (path === "email/status") return { enabled: mailReady(env) };
   if (path === "email/start" || path === "email/verify")
     return emailRoute(db, env, sec, ip, path, b);
@@ -33,16 +47,44 @@ export async function route(db, env, request, path, b) {
       403,
       "Access denied",
     );
+    if (path === "staff/compare") {
+      ensure(typeof b.url === "string");
+      const source = db.run("SELECT * FROM watch WHERE url=?", b.url)[0];
+      ensure(source?.changed, 404);
+      return {
+        before: db.get("previous:" + b.url) || db.get("baseline:" + b.url),
+        after: db.get("excerpt:" + b.url) || source.hash,
+      };
+    }
+    if (path === "staff/ack") {
+      ensure(typeof b.url === "string" && typeof b.hash === "string");
+      ensure(
+        db.run(
+          "UPDATE watch SET changed=0 WHERE url=? AND hash=? AND failed=0 AND changed>0 RETURNING url",
+          b.url,
+          b.hash,
+        ).length,
+        409,
+        "Source changed or unavailable. Reload before review.",
+      );
+      db.set("pending:" + b.url, "");
+      db.set("previous:" + b.url, "");
+      db.set("baseline:" + b.url, "");
+    }
     if (path === "staff/summary") {
       ensure(typeof b.url === "string" && db.get("excerpt:" + b.url), 404);
       return { summary: await summarize(env, db.get("excerpt:" + b.url)) };
     }
-    if (path === "staff/discover") await discover(db);
+    if (path === "staff/discover") await discover(db, true);
     else if (path === "staff/approve") approve(db, b);
-    else ensure(path === "staff/list", 404);
+    else ensure(["staff/list", "staff/ack"].includes(path), 404);
     return {
-      report: JSON.parse(db.get("report") || "[]"),
-      rows: db.run("SELECT * FROM candidates LIMIT 50"),
+      report: report(db),
+      rows: db.run(
+        "SELECT * FROM candidates WHERE title LIKE ? OR url LIKE ? ORDER BY rules IS NULL DESC,title LIMIT 50 OFFSET ?",
+        ...Array(2).fill("%" + String(b.query || "").slice(0, 80) + "%"),
+        Number.isSafeInteger(b.offset) && b.offset > 0 ? b.offset : 0,
+      ),
       last: db.get("last"),
     };
   }

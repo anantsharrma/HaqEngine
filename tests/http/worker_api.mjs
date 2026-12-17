@@ -70,7 +70,14 @@ await post(
   400,
   token,
 );
-const facts = { woman: "0", age: "40", bank: "1", debit: "1" };
+const facts = {
+  everTax: "1",
+  informal: "0",
+  woman: "0",
+  age: "40",
+  bank: "1",
+  debit: "1",
+};
 const saved = await post("save", { facts }, 200, token);
 assert.equal(saved.due - saved.checked, 72 * 3600000);
 assert.equal(saved.inbox.length, 2);

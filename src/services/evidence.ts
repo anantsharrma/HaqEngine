@@ -44,6 +44,9 @@ export const requirements: Evidence[][] = [
   ["haryana"],
   ["accident", "bank"],
   ["life", "bank"],
+  ["bank"],
+  ["address"],
+  ["bank"],
 ];
 export const description = (key: Evidence) => checks[key][0];
 export function checkEvidence(key: Evidence, text: string) {

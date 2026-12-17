@@ -1,6 +1,17 @@
 import { assess, labels, portals, schemes, type Facts } from "../rules.ts";
 export const questions = {
   ...labels,
+  citizen:
+    "Are you an Indian citizen?|क्या आप भारतीय नागरिक हैं?|तुम्ही भारतीय नागरिक आहात का?|શું તમે ભારતીય નાગરિક છો?",
+  everTax:
+    "Are you now or have you ever been an income tax payer?|क्या आप अभी या पहले आयकरदाता रहे हैं?|तुम्ही आता किंवा पूर्वी आयकरदाता होता का?|શું તમે હાલ કે પહેલાં આવકવેરો ભરતા હતા?",
+  informal:
+    "Do you work in the unorganised sector?|क्या आप असंगठित क्षेत्र में काम करते हैं?|तुम्ही असंघटित क्षेत्रात काम करता का?|શું તમે અસંગઠિત ક્ષેત્રમાં કામ કરો છો?",
+  insured:
+    "Are you covered by EPFO, ESIC or NPS?|क्या आप ईपीएफओ, ईएसआईसी या एनपीएस से जुड़े हैं?|तुम्ही ईपीएफओ, ईएसआयसी किंवा एनपीएसचे सदस्य आहात का?|શું તમે ઈપીએફઓ, ઈએસઆઈસી અથવા એનપીએસમાં છો?",
+  earnings:
+    "What is your own monthly income in rupees?|आपकी व्यक्तिगत मासिक कमाई कितने रुपये है?|तुमचे स्वतःचे मासिक उत्पन्न किती रुपये आहे?|તમારી પોતાની માસિક આવક કેટલા રૂપિયા છે?",
+
   bank: "Do you have an individual bank or post office account?|क्या आपका बैंक या डाकघर में व्यक्तिगत खाता है?|बँक किंवा पोस्टात वैयक्तिक खाते आहे का?|તમારું બેંક અથવા પોસ્ટમાં વ્યક્તિગત ખાતું છે?",
   debit:
     "Would you allow annual premium auto-debit? This answer gives no authorization.|सालाना प्रीमियम की स्वतः कटौती स्वीकार है? यह अनुमति नहीं है।|वार्षिक हप्ता आपोआप भरणे चालेल का? ही परवानगी नाही.|વાર્ષિક પ્રીમિયમ આપમેળે કપાય તે ચાલશે? આ મંજૂરી નથી.",
@@ -10,6 +21,7 @@ export const questions = {
     "How many dependants are under 18?|कितने आश्रित 18 साल से छोटे हैं?|१८ वर्षांखालील किती अवलंबित आहेत?|૧૮ વર્ષથી ઓછી ઉંમરના કેટલા આશ્રિત છે?",
 };
 export const numeric = [
+  "earnings",
   "age",
   "annual",
   "monthly",
@@ -62,6 +74,32 @@ export function screen(f: Facts, extras: Extra[] = []) {
         "PMJJBY · Life cover|PMJJBY · जीवन बीमा|PMJJBY · जीवन विमा|PMJJBY · જીવન વીમો",
       url: "https://jansuraksha.gov.in/Forms-PMJJBY.aspx",
       rules: { age: [18, 50], bank: [1, 1], debit: [1, 1] },
+      rev: 1,
+    },
+    {
+      title: "Atal Pension Yojana|अटल पेंशन योजना|अटल पेन्शन योजना|અટલ પેન્શન યોજના",
+      url: "https://financialservices.gov.in/atal-pension-yojana",
+      rules: { age: [18, 40], bank: [1, 1], citizen: [1, 1], everTax: [0, 0] },
+      rev: 1,
+    },
+    {
+      title: "Jan Dhan · Basic account|जन धन खाता|जन धन खाते|જન ધન ખાતું",
+      url: "https://www.pmjdy.gov.in/scheme",
+      rules: { bank: [0, 0] },
+      rev: 1,
+    },
+    {
+      title:
+        "PM Shram Yogi Maan-dhan|प्रधानमंत्री श्रम योगी मानधन|प्रधानमंत्री श्रम योगी मानधन|પ્રધાનમંત્રી શ્રમ યોગી માનધન",
+      url: "https://www.labour.gov.in/offerings/schemes-and-services/details/pm-sym-QTOzATMtQWa",
+      rules: {
+        age: [18, 40],
+        informal: [1, 1],
+        earnings: [0, 15000],
+        insured: [0, 0],
+        tax: [0, 0],
+        bank: [1, 1],
+      },
       rev: 1,
     },
     ...extras,

@@ -1,5 +1,5 @@
 // Opt-in production smoke check. Only synthetic text/audio, no accounts or real documents.
-const headers = { "api-subscription-key": process.env.SARVAM_API_KEY };
+
 async function request(url, headers, body) {
   const r = await fetch(url, {
     method: "POST",
@@ -24,34 +24,53 @@ async function probe(name, run) {
     );
   }
 }
-await probe("Sarvam", async () => {
-  if (!headers["api-subscription-key"]) throw Error();
-  const sample = await request(
-    "https://api.sarvam.ai/text-to-speech",
-    { ...headers, "Content-Type": "application/json" },
-    JSON.stringify({
-      model: "bulbul:v3",
-      speaker: "shubh",
-      language_code: "hi-IN",
-      text: "मुझे सरकारी योजनाओं के बारे में जानकारी चाहिए।",
-    }),
-  );
-  const form = new FormData();
-  form.append(
-    "file",
-    new Blob([Buffer.from(sample.audios[0], "base64")], { type: "audio/wav" }),
-    "test.wav",
-  );
-  form.append("model", "saaras:v4");
-  form.append("mode", "transcribe");
-  form.append("language_code", "hi-IN");
+const base = "https://haqengine.anantsharrmaa.workers.dev";
+async function coverage() {
   const result = await request(
-    "https://api.sarvam.ai/speech-to-text",
-    headers,
-    form,
+    base + "/api/coverage",
+    { "Content-Type": "application/json" },
+    "{}",
   );
-  if (!/सरकारी|योजना/.test(result.transcript)) throw Error();
-});
+  console.log(
+    "Source snapshot",
+    result.sources.length,
+    "tracked",
+    result.sources.filter((x) => x.checked && !x.failed).length,
+    "checked",
+    result.sources.filter((x) => x.failed).length,
+    "unavailable",
+    result.count,
+    "candidates",
+  );
+}
+await probe("Coverage endpoint", coverage);
+for (const [lang, code] of ["en-IN", "hi-IN", "mr-IN", "gu-IN"].entries()) {
+  await probe("Sarvam " + code, async () => {
+    for (const field of ["situation", "age", "bank"]) {
+      const url = base + "/api/audio?lang=" + lang + "&field=" + field;
+      const response = await fetch(url, {
+        redirect: "error",
+        signal: AbortSignal.timeout(24000),
+      });
+      if (!response.ok) throw Error("HTTP " + response.status);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 1000 || bytes.toString("ascii", 0, 4) !== "RIFF")
+        throw Error();
+      if (field === "age") {
+        const result = await request(
+          base + "/api/guest-speech",
+          { "Content-Type": "application/json" },
+          JSON.stringify({
+            lang,
+            mime: "audio/wav",
+            audio: bytes.toString("base64"),
+          }),
+        );
+        if (!result.transcript?.trim()) throw Error();
+      }
+    }
+  });
+}
 await probe("Gemini", async () => {
   const response = await request(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
@@ -88,3 +107,4 @@ await probe("Gemini", async () => {
   )
     throw Error();
 });
+await probe("Source refresh", coverage);

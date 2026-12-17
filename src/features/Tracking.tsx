@@ -152,7 +152,11 @@ export function Tracking({
         .map((item: any, i: number) => (
           <div className="notice" key={i}>
             <a href={item.url} target="_blank" rel="noreferrer">
-              {t(item.title)} ↗
+              {t(item.title)} ↗{" "}
+              {item.sourceChange &&
+                t(
+                  "· Source changed, verify rules|· नियम जाँचें|· नियम तपासा|· નિયમો તપાસો",
+                )}
             </a>
             <span>{new Date(item.at).toLocaleDateString()}</span>
           </div>
