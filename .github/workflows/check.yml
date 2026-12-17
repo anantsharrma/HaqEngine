@@ -99,3 +99,9 @@ jobs:
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+  sources:
+    needs: production
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/sources.yml
+    secrets:
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}

@@ -1,3 +1,4 @@
+import { recoverSource } from "./services/sources.js";
 import { DurableObject } from "cloudflare:workers";
 import { audioResponse } from "./services/speech.js";
 import { database } from "./db.js";
@@ -18,6 +19,8 @@ export class Registry extends DurableObject {
   }
   async fetch(req) {
     try {
+      if (new URL(req.url).pathname === "/api/source-retry")
+        return reply(await recoverSource(this.db, this.env, req));
       if (req.method === "GET" && new URL(req.url).pathname === "/api/audio") {
         ensure(
           !["cross-site", "same-site"].includes(

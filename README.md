@@ -96,3 +96,7 @@ Before expanding access, rotate any previously shared credentials, verify sender
 ## Official references
 
 [Ujjwala](https://www.pmuy.gov.in/ujjwala2.html) · [Haryana](https://socialjusticehry.gov.in/old-age-samman-allowance-scheme/) · [Haryana directory](https://socialjusticehry.gov.in/social-security-pension-schemes/) · [PMSBY](https://jansuraksha.gov.in/Forms-PMSBY.aspx) · [PMJJBY](https://jansuraksha.gov.in/Forms-PMJJBY.aspx) · [Cloudflare GitHub Actions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
+
+### Alternate official source checks
+
+The source retry workflow runs after a main deployment and every six hours. It retries up to 30 failed public URLs on a GitHub runner using HTTPS and the same approved host list. Only the configured Worker can receive the derived upload credential. The Worker accepts only previously failed URLs, checks the content with the primary parser and retains the existing baseline when recovery fails. External site availability, certificate failures and access policies can still limit coverage. A pending change means the source changed, not necessarily that eligibility changed.

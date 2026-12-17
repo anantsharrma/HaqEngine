@@ -119,8 +119,8 @@ export async function fingerprintPDF(bytes) {
   );
   return b64(await crypto.subtle.digest("SHA-256", bytes));
 }
-async function inspect(db, row) {
-  const { bytes, url } = await download(row.url);
+async function inspect(db, row, snapshot) {
+  const { bytes, url } = snapshot ?? (await download(row.url));
   if (
     /\.pdf($|\?)/i.test(row.url) ||
     new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-"
@@ -262,4 +262,43 @@ export async function discover(db, manual = false) {
   }
   db.set("last", now);
   return report(db);
+}
+
+export async function recoverSource(db, env, request) {
+  const expected = await digest("source-recovery-v1:" + env.ADMIN_TOKEN);
+  ensure(
+    env.ADMIN_TOKEN?.length >= 24 &&
+      request.method === "POST" &&
+      (await digest(request.headers.get("authorization") || "")) ===
+        (await digest("Bearer " + expected)),
+    403,
+  );
+  const original = request.headers.get("x-source"),
+    url = safeURL(request.headers.get("x-final"));
+  ensure(
+    original &&
+      url &&
+      Number(request.headers.get("content-length") ?? Infinity) <= 6000000,
+  );
+  const row = db.run(
+    "SELECT * FROM watch WHERE url=? AND failed=1",
+    original,
+  )[0];
+  ensure(row, 409);
+  const bytes = await request.arrayBuffer();
+  try {
+    const result = await inspect(db, row, { bytes, url });
+    ensure(
+      db.run(
+        "SELECT url FROM watch WHERE url=? AND failed=1 AND checked=?",
+        original,
+        row.checked,
+      ).length,
+      409,
+    );
+    record(db, row, result, Date.now());
+    return { ok: true };
+  } catch {
+    ensure(false, 422, "Source content could not be verified");
+  }
 }

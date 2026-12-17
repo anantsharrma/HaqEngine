@@ -98,3 +98,4 @@ console.log("Worker HTTP contracts and account isolation passed");
 assert.equal((await post("email/status", {}, 200)).enabled, false);
 await post("email/start", { email: "test@example.org" }, 503);
 for (const path of ["read", "speech", "seen"]) await post(path, {}, 401);
+await post("source-retry", {}, 403);

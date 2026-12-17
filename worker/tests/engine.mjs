@@ -488,3 +488,36 @@ test("outbound credentialed requests use Worker-compatible manual redirects", as
     );
   }
 });
+
+import { recoverSource } from "../services/sources.js";
+import { digest } from "../services/security.js";
+test("recovery accepts only authenticated failed sources and runs the same PDF checks", async () => {
+  const { db, env } = demo(),
+    url = "https://www.pmuy.gov.in/notice.pdf";
+  const token = await digest("source-recovery-v1:" + env.ADMIN_TOKEN);
+  function request(auth, body) {
+    return new Request("https://test.invalid/api/source-retry", {
+      method: "POST",
+      headers: {
+        "X-Source": url,
+        "X-Final": url,
+        "Content-Length": String(body.length),
+        authorization: "Bearer " + auth,
+      },
+      body,
+    });
+  }
+  const pdf = "%PDF-" + "A".repeat(200);
+  await assert.rejects(recoverSource(db, env, request("wrong", pdf)), {
+    code: 403,
+  });
+  await assert.rejects(recoverSource(db, env, request(token, pdf)), {
+    code: 409,
+  });
+  db.run("INSERT INTO watch(url,owner,failed) VALUES(?,?,1)", url, url);
+  await assert.rejects(recoverSource(db, env, request(token, "bad")), {
+    code: 422,
+  });
+  await recoverSource(db, env, request(token, pdf));
+  assert.equal(report(db)[0].status, "Checked");
+});
