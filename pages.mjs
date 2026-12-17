@@ -2,6 +2,8 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 fs.rmSync("dist/review.js", { force: true });
 execFileSync(process.execPath, ["cache.mjs"]);
+// An older cache-first worker cannot intercept this new entry point.
+fs.copyFileSync("dist/index.html", "dist/refresh.html");
 fs.writeFileSync("dist/404.html", "Page unavailable");
 fs.writeFileSync(
   "dist/_headers",
@@ -15,6 +17,12 @@ fs.writeFileSync(
   Cross-Origin-Opener-Policy: same-origin
   X-Robots-Tag: noindex
 /sw.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/refresh
+  Cache-Control: no-cache
+/refresh.html
   Cache-Control: no-cache
 `,
 );
