@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assess, sample } from "../src/rules.ts";
+import { parse } from "../src/voice.ts";
+for (const [key, pass, fail] of [
+  ["age", 18, 17],
+  ["monthly", 10000, 10001],
+  ["kcc", 50000, 50001],
+  ["land", 2.5, 2.51],
+  ["season", 4.99, 5],
+  ["total", 7.49, 7.5],
+  ["house", 30, 30.1],
+]) {
+  test(key, () => {
+    for (const [v, expected] of [
+      [pass, "possible"],
+      [fail, "excluded"],
+      ["", "missing"],
+      [-1, "missing"],
+    ])
+      assert.equal(
+        assess({ ...sample(0), [key]: String(v) }, 0).status,
+        expected,
+      );
+  });
+}
+test("Haryana timeline and exception", () => {
+  const f = sample(1);
+  assert.equal(assess(f, 1, 0).status, "excluded");
+  assert.equal(assess(f, 1, 1).status, "review");
+  assert.equal(assess(f, 1, 2).amount, 1200);
+  assert.equal(assess({ ...f, retiree: "" }, 1).status, "missing");
+  assert.equal(assess({ ...f, annual: "300001" }, 1).amount, 0);
+});
+test("local candidate values", () => {
+  assert.equal(parse("मेरी उम्र बासठ साल है").age, "62");
+  assert.equal(parse("KCC 75 thousand").kcc, "75000");
+  assert.equal(parse("ઉંમર ૬૫").age, "65");
+});

@@ -1,0 +1,34 @@
+name: verify-and-release
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm test && npm run build
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: Release to configured free Render service
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$HOOK" ]; then
+            curl --fail --silent --show-error -X POST "$HOOK&ref=$GITHUB_SHA" >/dev/null
+          else
+            echo "Deployment disabled until a hook is installed"
+          fi

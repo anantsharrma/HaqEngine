@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">
+<defs><pattern id="tile" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M0 13 13 0 26 13 13 26Z" fill="none" stroke="#fce4ab" opacity=".25"/></pattern><g id="tower"><rect x="-16" width="32" height="60" fill="#f7ae73"/><path d="M-20 0Q-19-16 0-23Q19-16 20 0M-6 28V16Q0 3 6 16V28" fill="#ad5342"/><path d="M0-31V-19M-22 0H22" stroke="#ffddaa" stroke-width="4"/></g></defs>
+<circle cx="285" cy="171" r="127" fill="none" stroke="#d4e8be" opacity=".25" stroke-dasharray="3 6" stroke-width="9"/><circle cx="285" cy="171" r="111" fill="#ffdb88"/>
+<path d="M174 184H396Q376 238 284 271T174 184" fill="#ffbc77"/>
+<path d="M85 102h142m-120-8h59m203 29h88" stroke="#fff0ca" opacity=".6" stroke-width="2"/>
+<path d="M282 87q9-6 16 1q3-11 14-12m-49 29q6-4 11 1q3-7 10-8" fill="none" stroke="#184e45" stroke-width="2"/>
+<path d="M0 320Q111 152 207 169T340 174Q391 121 480 114V320" fill="#539080"/>
+<path d="M10 320Q120 187 226 203T480 162V320" fill="#347362"/>
+<path fill="#d07152" d="M175 239V184H229V162H298V183H354V254Z"/>
+<path fill="url(#tile)" d="M175 239V184H229V162H298V183H354V254Z"/>
+<use href="#tower" x="196" y="162"/><use href="#tower" x="333" y="162"/>
+<g transform="translate(266,143) scale(1.6)"><use href="#tower"/></g>
+<path d="M236 241V205Q266 165 296 205V245" fill="#994f3f"/>
+<path d="M246 247V211Q266 181 286 211V247" fill="#ffdf9f"/>
+<path d="M60 320Q120 199 251 231T480 197V320" fill="#8bb578"/>
+<path d="M0 320Q144 194 353 288L440 320" fill="#24685b"/>
+<path d="M480 221Q264 252 153 320H480" fill="#144d46"/>
+<path d="M268 228Q330 233 272 258T255 320H188Q177 302 240 272T268 228" fill="#ffe2a4"/>
+<path d="M0 320Q95 237 196 320M271 320Q399 248 480 283V320" fill="#0a3c38"/>
+<g fill="#bddb84"><path d="M385 295Q330 268 338 244Q366 249 385 295M386 295Q360 216 396 208Q409 234 386 295M388 295Q405 244 444 251Q440 277 388 295"/></g></svg>
