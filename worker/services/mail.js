@@ -64,7 +64,7 @@ export function template(code) {
 export async function deliver(env, to, code) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: "Bearer " + env.RESEND_API_KEY,

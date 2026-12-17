@@ -31,6 +31,8 @@ async function coverage() {
     { "Content-Type": "application/json" },
     "{}",
   );
+  for (const source of result.sources.filter((s) => s.failed))
+    console.log("Unavailable source", new URL(source.url).hostname);
   console.log(
     "Source snapshot",
     result.sources.length,
@@ -52,7 +54,12 @@ for (const [lang, code] of ["en-IN", "hi-IN", "mr-IN", "gu-IN"].entries()) {
         redirect: "error",
         signal: AbortSignal.timeout(24000),
       });
-      if (!response.ok) throw Error("HTTP " + response.status);
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        if (/^Voice provider status [0-9]{3}$/.test(detail.error))
+          console.log(detail.error);
+        throw Error("HTTP " + response.status);
+      }
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length < 1000 || bytes.toString("ascii", 0, 4) !== "RIFF")
         throw Error();

@@ -79,7 +79,7 @@ export async function notify(db, sec, env, row) {
     method: "POST",
     headers,
     body,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(7000),
   });
   if ([404, 410].includes(res.status))

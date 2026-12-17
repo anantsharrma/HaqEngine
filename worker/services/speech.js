@@ -29,7 +29,7 @@ export async function transcribe(db, env, row, b) {
   form.append("language_code", langs[b.lang]);
   const response = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(20000),
     headers: { "api-subscription-key": env.SARVAM_API_KEY },
     body: form,
@@ -56,7 +56,7 @@ export async function readPrompt(db, env, row, { field, lang }) {
   limit(db, "read-budget", 600, 86400000);
   const response = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(12000),
     headers: {
       "api-subscription-key": env.SARVAM_API_KEY,
@@ -69,7 +69,7 @@ export async function readPrompt(db, env, row, { field, lang }) {
       speaker: "shubh",
     }),
   });
-  ensure(response.ok, 503);
+  ensure(response.ok, 503, "Voice provider status " + response.status);
   const audio = (await response.json()).audios?.[0];
   ensure(
     typeof audio === "string" &&

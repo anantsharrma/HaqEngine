@@ -472,3 +472,19 @@ test("additional pension and basic account checks enforce independent income cri
   assert.equal(screen({ ...p, age: "41" })[4].status, "excluded");
   assert.equal(screen({ ...p, bank: "0" })[5].status, "possible");
 });
+
+test("outbound credentialed requests use Worker-compatible manual redirects", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const service of ["assistant", "mail", "speech", "scan", "sources"]) {
+    const source = await readFile(
+      new URL("../services/" + service + ".js", import.meta.url),
+      "utf8",
+    );
+    assert(!source.includes('redirect: "error"'));
+    assert.equal(
+      source.match(/await fetch\(/g)?.length,
+      source.match(/redirect: "manual"/g)?.length,
+      service,
+    );
+  }
+});

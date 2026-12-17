@@ -34,6 +34,7 @@ export async function extract(env, { message, lang, field, topics }) {
   try {
     const res = await fetch(model, {
       method: "POST",
+      redirect: "manual",
       headers: {
         "x-goog-api-key": env.GEMINI_API_KEY,
         "Content-Type": "application/json",
@@ -92,6 +93,7 @@ export async function summarize(env, excerpt) {
   try {
     const res = await fetch(model, {
       method: "POST",
+      redirect: "manual",
       headers: {
         "x-goog-api-key": env.GEMINI_API_KEY,
         "Content-Type": "application/json",
