@@ -76,6 +76,31 @@ export function candidate(db, raw, title) {
   );
   return true;
 }
+export function candidateSearch(db, phrases) {
+  const words = (Array.isArray(phrases) ? phrases : [])
+    .join(" ")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097F\u0A80-\u0AFF ]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 3)
+    .slice(0, 8);
+  if (!words.length) return [];
+  const approved = new Set(
+    db.run("SELECT url FROM candidates WHERE rules IS NOT NULL").map((r) => r.url),
+  );
+  const out = [];
+  for (const row of db.run(
+    "SELECT url,title FROM candidates ORDER BY url LIMIT 400",
+  )) {
+    if (approved.has(row.url)) continue;
+    const hay = (row.title + " " + row.url).toLowerCase();
+    if (words.some((w) => hay.includes(w))) {
+      out.push({ title: row.title, url: row.url });
+      if (out.length >= 6) break;
+    }
+  }
+  return out;
+}
 async function download(url) {
   const signal = AbortSignal.timeout(10000);
   for (let i = 0; i < 4; i++) {

@@ -1,4 +1,4 @@
-import { discover, report } from "../services/sources.js";
+import { discover, report, candidateSearch } from "../services/sources.js";
 import { transcribe, readPrompt, speakFollowup } from "../services/speech.js";
 import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
@@ -17,6 +17,10 @@ export async function route(db, env, request, path, b) {
   limit(db, ip, 80);
   async function converse() {
     const result = await extract(env, b, reviewed(db));
+    result.search =
+      result.scope === "uncovered" || result.uncovered.length
+        ? candidateSearch(db, [...result.uncovered, ...result.needs])
+        : [];
     if (result.question && b.voice === true && env.SARVAM_API_KEY)
       result.audio = await speakFollowup(
         db,

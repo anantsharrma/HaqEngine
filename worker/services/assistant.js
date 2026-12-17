@@ -6,6 +6,7 @@ import {
 } from "../../src/services/catalog.ts";
 import { model } from "../config.js";
 import { ensure, Problem } from "../errors.js";
+import { candidateSearch } from "./sources.js";
 const sensitive =
   /(?:\d[\s-]*){7}|@|https?:|[a-z]{5}\d{4}[a-z]|aadhaar|aadhar|phone number|address|password|otp|account number|आधार|मोबाइल नंबर|पता बत|पासवर्ड|આધાર|સરનામું|पत्ता सांगा/iu;
 function safe(value, max = 100) {
@@ -17,7 +18,7 @@ function safe(value, max = 100) {
 }
 export async function extract(
   env,
-  { message, lang, field, topics, context, previousQuestion, known, focus },
+  { message, lang, field, topics, context, previousQuestion, known, focus, asked },
   extras = [],
 ) {
   ensure(env.GEMINI_API_KEY, 503, "Gemini unavailable");
@@ -48,6 +49,11 @@ export async function extract(
       ? known
           .filter((k) => typeof k === "string" && Object.hasOwn(questions, k))
           .slice(0, 40)
+      : [],
+    alreadyAsked: Array.isArray(asked)
+      ? asked
+          .filter((k) => typeof k === "string" && Object.hasOwn(questions, k))
+          .slice(-12)
       : [],
     currentNeeds: needs,
     catalogue: catalogue.map((r, id) => ({
@@ -86,7 +92,7 @@ First distinguish an observed symptom from its cause. A delayed benefit, missing
 Return only JSON {ambiguousAccess:boolean,facts:{field:string},needs:string[],scope:"focused"|"general"|"clarify"|"uncovered",targets:number[],uncovered:string[],nextTopic:string,question:string}.
 Build an open-ended needs summary, not a fixed taxonomy. Each short phrase should identify who needs what, the obstacle, and relevant context when stated. Keep separate problems and family members distinct. Preserve earlier needs until resolved or corrected. No names, IDs, exact locations or contact details. Use the requested language. Interpret the reply to previousQuestion in context. Do not mistake a request for suggestions for a new problem.
 For vague requests without context, ask what is happening. For ambiguous obstacles, ask ONE short natural clarifying question about the problem before collecting demographics (scope clarify, nextTopic empty). Do not infer absence of a service connection from interrupted supply. Never guess. Once clear select only directly relevant catalogue IDs across all stated needs, regardless of eligibility. Use general for explicit broad screening or a profile without a specific need. Use scope uncovered ONLY if all needs are outside catalogue. For a mix, use focused for covered needs and list the other gaps in uncovered. For uncovered, acknowledge the gap and ask about another need. Never fabricate schemes or ask unrelated questions.
-For focused/general use nextTopic from remainingTopics that is still missing and relevant. Write one conversational question for exactly that field, without restating private details. No eligibility claims or advice. Never request identifiers, documents or contacts. For facts return only explicitly stated values in fields, ASCII decimal strings, 1 or 0 for explicit binary answers. Never assume gender, domicile, consent, household facts or conflate relatives, personal vs household earnings or monthly vs annual amounts.`,
+For focused/general use nextTopic from remainingTopics that is still missing, relevant and NOT in alreadyAsked unless new evidence makes it necessary; prefer the missing field that rules out or rules in the most selected catalogue entries. Write one conversational question for exactly that field, without restating private details. No eligibility claims or advice. Never request identifiers, documents or contacts. For facts return only explicitly stated values in fields, ASCII decimal strings, 1 or 0 for explicit binary answers. Never assume gender, domicile, consent, household facts or conflate relatives, personal vs household earnings or monthly vs annual amounts.`,
             },
           ],
         },

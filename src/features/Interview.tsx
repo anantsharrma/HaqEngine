@@ -2,7 +2,7 @@ import { Narrator, silence } from "./Narrator";
 import { questionText } from "../services/prompts";
 import { CloudMic } from "./CloudMic";
 import { assessment, validFocus, screen } from "../services/catalog";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { questions, valid, numeric } from "../services/catalog";
 import { api } from "../services/api";
@@ -17,6 +17,7 @@ export type Conversation = {
   lang?: number;
   clarify?: boolean;
   outside?: boolean;
+  search?: Array<{ title: string; url: string }>;
 };
 export function Interview({
   chat,
@@ -52,6 +53,7 @@ export function Interview({
   const { needed, complete, matches, manual } = assessment(f, user.extras);
   const [suggested, suggest] = useState("");
   const [guided, guide] = useState(false);
+  const askedRef = useRef<string[]>([]);
   const [turns, history] = useState<Array<{ question: string; reply: string }>>(
     [],
   );
@@ -143,6 +145,7 @@ export function Interview({
             known: Object.keys(f),
             previousQuestion: title,
             context: chat.needs,
+            asked: askedRef.current,
             voice: true,
           },
           user.token,
@@ -167,6 +170,9 @@ export function Interview({
           outside,
         };
         suggest(data.nextTopic || "");
+        if (data.nextTopic) askedRef.current = [...askedRef.current, data.nextTopic];
+        if (data.search?.length)
+          chatNext = { ...chatNext, search: data.search };
         if (clarify || outside) {
           commit(found, raw, chatNext);
           return;
@@ -269,6 +275,12 @@ export function Interview({
           <div className="bubble" aria-live="polite">
             <h2>{title}</h2>
           </div>
+          {busy && (
+            <div className="skeleton" role="status" aria-label="Thinking">
+              <div className="shimmer line" />
+              <div className="shimmer line short" />
+            </div>
+          )}
           {(chat.outside || !!chat.gaps?.length) && (
             <p role="status">
               {t(
@@ -283,6 +295,26 @@ export function Interview({
                 myScheme ↗
               </a>
             </p>
+          )}
+          {!!chat.search?.length && (
+            <div className="webMatches" role="list">
+              <strong>
+                {t(
+                  "From official directories|सरकारी डायरेक्टरी से|अधिकृत निर्देशिकेतून|સત્તાવાર ડિરેક્ટરીમાંથી",
+                )}
+              </strong>
+              {chat.search.map((r) => (
+                <a
+                  role="listitem"
+                  key={r.url}
+                  href={r.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {r.title || r.url} ↗
+                </a>
+              ))}
+            </div>
           )}
           {key && (
             <>
