@@ -18,7 +18,7 @@ with sync_playwright() as p:
         page.locator('form button.primary').click()
     alias="family_"+secrets.token_hex(4)
     password=secrets.token_urlsafe(16)
-    click("Create a demo account")
+    click("Create account")
     login()
     try:
         page.locator(".interview").wait_for()
@@ -34,17 +34,26 @@ with sync_playwright() as p:
     page.locator(".interview input").fill("I am 65 years old, pension 2000")
     click("Review")
     click("Confirm answers")
-    click("Try a demo family")
+    page.locator(".accountMenu summary").click()
+    click("Use sample answers")
+    page.locator(".stats button").first.click()
+    assert page.locator(".tools select").input_value()=="possible"
+    page.locator("nav button").last.click()
     click("Save & monitor")
     page.get_by_text("Scan complete").wait_for()
     assert page.locator(".tracker .notice").count()==3
+    page.locator(".accountMenu summary").click()
     click("Sign out")
     page.locator("form").wait_for()
     login()
+    page.locator("nav button").last.click()
     page.get_by_text("Rescan saved profile").wait_for()
     click("Rescan saved profile")
     page.get_by_text("Scan complete").wait_for()
     assert page.locator(".tracker .notice").count()==3
+    page.locator("nav button").nth(1).click()
+    page.locator(".tools input").fill("ujjwala")
+    assert page.locator(".card").count()==1
     page.locator(".card").first.click()
     page.locator("main .primary").click()
     click("Example")
@@ -53,6 +62,7 @@ with sync_playwright() as p:
         page.get_by_text("Download draft",exact=False).click()
     assert download.value.suggested_filename=="Ujjwala-draft.pdf"
     page.locator("nav button").last.click()
+    click("Account settings")
     click("Delete account")
     page.locator("form").wait_for()
     assert not errors,errors

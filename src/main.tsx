@@ -1,3 +1,11 @@
+import { Schemes } from "./features/Schemes";
+import {
+  UserRound,
+  ListChecks,
+  Layers,
+  LogOut,
+  ChevronDown,
+} from "lucide-react";
 import { Account, Tracking } from "./features/Account";
 import { Staff } from "./features/Staff";
 import { Interview } from "./features/Interview";
@@ -40,10 +48,12 @@ import Vault from "./Vault";
 import Docs from "./Docs";
 import Alerts from "./Alerts";
 import "./style.css";
+import "./product.css";
 const tabs = [
-  "Discover|खोजें|शोधा|શોધો",
+  "Eligibility|खोजें|शोधा|શોધો",
   "Documents|दस्तावेज़|कागदपत्रे|દસ્તાવેજો",
   "Alerts|सूचनाएँ|सूचना|સૂચનાઓ",
+  "Schemes|योजनाएँ|योजना|યોજનાઓ",
 ];
 const statuses: Record<string, string> = {
   missing:
@@ -55,6 +65,8 @@ const statuses: Record<string, string> = {
 function App({ user, update }: { user: any; update: (x: any) => void }) {
   const [l, L] = state(Number(localStorage.lang) || 0),
     t = translate(l),
+    [matchesOnly, filterMatches] = state(false),
+    [skip, K] = state<string[]>([]),
     [tab, T] = state(location.hash === "#alerts" ? 2 : 0),
     [id, I] = state(-1),
     [f, F] = state<Facts>(user?.profile?.facts || {}),
@@ -63,6 +75,22 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     [draft, D] = state<Facts | null>(null),
     [rec, R] = state<any>(),
     [session, reset] = state(0);
+  const menu = React.useRef<HTMLDetailsElement>(null);
+  React.useEffect(() => {
+    function outside(e: Event) {
+      if (menu.current && !menu.current.contains(e.target as Node))
+        menu.current.open = false;
+    }
+    function esc(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu.current) menu.current.open = false;
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, []);
   React.useEffect(
     () => () => {
       if (rec) {
@@ -81,9 +109,12 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     );
   };
   function go(n: number, i = -1) {
+    filterMatches(false);
     rec?.abort();
     R(null);
     window.speechSynthesis?.cancel();
+    if (menu.current) menu.current.open = false;
+    if (i >= 0) V(2);
     T(n);
     I(i);
     window.scrollTo(0, 0);
@@ -103,7 +134,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     if (
       !confirm(
         t(
-          "Use on-device dictation? If unavailable, type fictional answers.|डिवाइस पर बोलें? सुविधा न हो तो काल्पनिक उत्तर लिखें।|डिव्हाइसवर बोला. सुविधा नसल्यास काल्पनिक उत्तरे लिहा.|ઉપકરણ પર બોલો. સુવિધા ન હોય તો કાલ્પનિક જવાબ લખો.",
+          "Use on-device dictation? You can also type your answer.|डिवाइस पर बोलें? सुविधा न हो तो काल्पनिक उत्तर लिखें।|डिव्हाइसवर बोला. सुविधा नसल्यास काल्पनिक उत्तरे लिहा.|ઉપકરણ પર બોલો. સુવિધા ન હોય તો કાલ્પનિક જવાબ લખો.",
         ),
       )
     )
@@ -139,92 +170,165 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
   }
   return (
     <>
-      <header>
+      <header className="top">
         <div className="wrap bar">
           <button className="brand" onClick={() => go(0)}>
-            <img src="/mark.svg" width="38" />
+            <img src="/mark.svg" width="34" alt="" />
             HaqEngine
           </button>
           <nav>
-            {[House, Files, Bell].map((Icon, i) => (
-              <button
-                key={i}
-                className={i === tab ? "selected" : ""}
-                onClick={() => go(i)}
-              >
-                <Icon size={18} />
-                {t(tabs[i])}
-              </button>
-            ))}
+            {(worker ? [0, 3, 1, 2] : [0, 1, 2]).map((i) => {
+              const Icon = [ListChecks, Files, Bell, Layers][i];
+              return (
+                <button
+                  key={i}
+                  aria-current={
+                    i === (id >= 0 && worker ? 3 : tab) ? "page" : undefined
+                  }
+                  className={
+                    i === (id >= 0 && worker ? 3 : tab) ? "selected" : ""
+                  }
+                  onClick={() => go(i)}
+                >
+                  <Icon size={18} />
+                  {t(tabs[i])}
+                </button>
+              );
+            })}
           </nav>
-          <label className="lang">
-            <Globe2 size={18} />
-            <select
-              aria-label="Language"
-              value={l}
-              onChange={(e) => {
-                localStorage.lang = e.target.value;
-                L(+e.target.value);
-                document.documentElement.lang = langs[+e.target.value];
-              }}
-            >
-              {names.map((n, i) => (
-                <option key={n} value={i}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="accountTools">
+            {" "}
+            <label className="lang">
+              <Globe2 size={18} />
+              <select
+                aria-label="Language"
+                value={l}
+                onChange={(e) => {
+                  localStorage.lang = e.target.value;
+                  L(+e.target.value);
+                  document.documentElement.lang = langs[+e.target.value];
+                }}
+              >
+                {names.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <details className="accountMenu" ref={menu}>
+              <summary aria-label="Account">
+                <UserRound size={18} />
+                <ChevronDown size={14} />
+              </summary>
+              <div>
+                <strong>{user?.alias || t("Guest|अतिथि|पाहुणे|મહેમાન")}</strong>
+                <button
+                  onClick={() => {
+                    if (
+                      Object.keys(f).length &&
+                      !confirm(
+                        t(
+                          "Clear current answers? Saved profiles stay unchanged.|वर्तमान उत्तर हटाएँ?|चालू उत्तरे काढायची?|હાલના જવાબો સાફ કરવા છે?",
+                        ),
+                      )
+                    )
+                      return;
+                    F({});
+                    S("");
+                    D(null);
+                    V(2);
+                    K([]);
+                    reset(session + 1);
+                    go(0);
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  {t("Clear session|सत्र मिटाएँ|सत्र साफ करा|સત્ર સાફ કરો")}
+                </button>
+                {worker && (
+                  <button
+                    onClick={() => {
+                      if (
+                        Object.keys(f).length &&
+                        !confirm(
+                          t(
+                            "Replace current answers with a sample?|नमूना लोड करें?|नमुना वापरायचा?|નમૂનો વાપરવો છે?",
+                          ),
+                        )
+                      )
+                        return;
+                      F({
+                        ...sample(0),
+                        ...sample(1),
+                        age: "65",
+                        bank: "1",
+                        debit: "1",
+                        family: "4",
+                        children: "1",
+                      });
+                      K([]);
+                      reset(session + 1);
+                      go(0);
+                    }}
+                  >
+                    <Layers size={16} />
+                    {t("Use sample answers|नमूना उत्तर|नमुना उत्तरे|નમૂના જવાબો")}
+                  </button>
+                )}
+                {worker && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        if (user.token) await api("logout", {}, user.token);
+                      } finally {
+                        location.replace("/");
+                      }
+                    }}
+                  >
+                    <LogOut size={16} />
+                    {user.guest
+                      ? t("Sign in|साइन इन|प्रवेश करा|સાઇન ઇન")
+                      : t("Sign out|बाहर जाएँ|बाहेर पडा|સાઇન આઉટ")}
+                  </button>
+                )}
+              </div>
+            </details>
+          </div>
         </div>
       </header>
-      <main className="wrap">
-        {worker && (
-          <div className="row member">
-            <small>
-              {user.guest
-                ? "GUEST"
-                : user.ai
-                  ? "GEMINI · OPT IN"
-                  : "GUIDED MODE"}
-            </small>
-            <button
-              onClick={async () => {
-                try {
-                  if (user.token) await api("logout", {}, user.token);
-                } finally {
-                  location.replace("/");
-                }
-              }}
-            >
-              {t("Sign out|बाहर जाएँ|बाहेर पडा|સાઇન આઉટ")}
-            </button>
-          </div>
+      <main
+        className={
+          "wrap workspace " +
+          (id >= 0 || tab === 1 || tab === 2 ? "compact" : "")
+        }
+      >
+        {worker && tab === 3 && (
+          <Schemes
+            matchesOnly={matchesOnly}
+            f={f}
+            l={l}
+            extras={user.extras}
+            statuses={statuses}
+            open={(i) => go(0, i)}
+          />
         )}
-        <div className="row intro">
-          <small>
-            EN2–53 /{" "}
-            {t(
-              "Demo · Fictional data only · Clears after 5 min idle|डेमो · काल्पनिक डेटा|प्रात्यक्षिक · काल्पनिक माहिती|ડેમો · કાલ્પનિક માહિતી",
-            )}
-          </small>
-          <button
-            onClick={() => {
-              F({});
-              S("");
-              D(null);
-              V(2);
-              reset(session + 1);
-              go(0);
-            }}
-          >
-            <RotateCcw size={15} />
-            {t("Clear session|सत्र मिटाएँ|सत्र साफ करा|સત્ર સાફ કરો")}
-          </button>
-        </div>
         {tab === 0 && id < 0 && (
           <>
             {worker ? (
-              <Interview key={session} user={user} f={f} save={F} l={l} />
+              <Interview
+                key={session}
+                user={user}
+                f={f}
+                save={F}
+                l={l}
+                go={(n, matches) => {
+                  go(n);
+                  filterMatches(!!matches);
+                }}
+                skip={skip}
+                K={K}
+              />
             ) : (
               <>
                 <section className="hero">
@@ -312,66 +416,30 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                 </section>
               </>
             )}
-            <h2>{t("Explore schemes|योजनाएँ देखें|योजना पाहा|યોજનાઓ જુઓ")}</h2>
-            <div className="grid">
-              {[Flame, Sun].map((Icon, i) => (
-                <button className="card" key={i} onClick={() => go(0, i)}>
-                  <span className={"icon c" + i}>
-                    <Icon />
-                  </span>
-                  <div>
-                    <small>
-                      {t(
-                        i
-                          ? "State • Haryana|राज्य • हरियाणा|राज्य • हरियाणा|રાજ્ય • હરિયાણા"
-                          : "Central • India|केंद्र • भारत|केंद्र • भारत|કેન્દ્ર • ભારત",
-                      )}
-                    </small>
-                    <h3>{t(schemes[i])}</h3>
-                    <span>{t(statuses[assess(f, i, version).status])}</span>
-                  </div>
-                  <ChevronRight />
-                </button>
-              ))}
-            </div>
-            {worker && (
+            {!worker && (
               <>
-                <p>
-                  {t(
-                    "Preliminary checks only. For insurance, confirm enrolment and premium terms with your bank or post office.|प्रारंभिक जाँच। बीमा की शर्तें बैंक या डाकघर से पूछें।|प्राथमिक तपासणी. विम्याच्या अटी बँक किंवा पोस्टात तपासा.|પ્રાથમિક તપાસ. વીમાની શરતો બેંક કે પોસ્ટમાં તપાસો.",
-                  )}
-                </p>
-                <div className="grid more">
-                  {screen(f, user.extras)
-                    .slice(2)
-                    .map((row: any) => (
-                      <details className="panel" key={row.url}>
-                        <summary>
-                          {t(row.title)} · {t(statuses[row.status])}
-                        </summary>
-                        {Object.entries(row.rules).map(([k, b]: any) => (
-                          <p key={k}>
-                            {t(questions[k as keyof typeof questions])} ·{" "}
-                            {b[0] === b[1] ? (b[0] ? yes : no) : b.join("–")} ·{" "}
-                            {f[k] === undefined
-                              ? "?"
-                              : +f[k] >= b[0] && +f[k] <= b[1]
-                                ? "✓"
-                                : "×"}
-                          </p>
-                        ))}
-                        <a href={row.url} target="_blank" rel="noreferrer">
+                <h2>{t("Explore schemes|योजनाएँ देखें|योजना पाहा|યોજનાઓ જુઓ")}</h2>
+                <div className="grid">
+                  {[Flame, Sun].map((Icon, i) => (
+                    <button className="card" key={i} onClick={() => go(0, i)}>
+                      <span className={"icon c" + i}>
+                        <Icon />
+                      </span>
+                      <div>
+                        <small>
                           {t(
-                            "Official forms & instructions|आधिकारिक फॉर्म|अधिकृत अर्ज|સત્તાવાર ફોર્મ",
-                          )}{" "}
-                          ↗
-                        </a>
-                      </details>
-                    ))}
+                            i
+                              ? "State • Haryana|राज्य • हरियाणा|राज्य • हरियाणा|રાજ્ય • હરિયાણા"
+                              : "Central • India|केंद्र • भारत|केंद्र • भारत|કેન્દ્ર • ભારત",
+                          )}
+                        </small>
+                        <h3>{t(schemes[i])}</h3>
+                        <span>{t(statuses[assess(f, i, version).status])}</span>
+                      </div>
+                      <ChevronRight />
+                    </button>
+                  ))}
                 </div>
-                {user.token && (
-                  <Tracking user={user} f={f} update={update} t={t} />
-                )}
               </>
             )}
             {(!worker || user.guest) && (
@@ -381,15 +449,21 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         )}
         {tab === 0 && id >= 0 && (
           <>
-            <button onClick={() => go(0)}>← {t(tabs[0])}</button>
+            <button className="backLink" onClick={() => go(worker ? 3 : 0)}>
+              ← {t(tabs[worker ? 3 : 0])}
+            </button>
             <h1>{t(schemes[id])}</h1>
             <div className="row">
-              <button
-                className="chip"
-                onClick={() => F(worker ? { ...f, ...sample(id) } : sample(id))}
-              >
-                {t("Load fictional example|उदाहरण भरें|उदाहरण भरा|ઉદાહરણ ભરો")}
-              </button>
+              {!worker && (
+                <button
+                  className="chip"
+                  onClick={() =>
+                    F(worker ? { ...f, ...sample(id) } : sample(id))
+                  }
+                >
+                  {t("Load fictional example|उदाहरण भरें|उदाहरण भरा|ઉદાહરણ ભરો")}
+                </button>
+              )}
               {id === 1 && (
                 <label>
                   {t("Policy replay|नीति इतिहास|नियम इतिहास|નિયમ ઇતિહાસ")}{" "}
@@ -542,7 +616,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         <footer>
           <ShieldCheck size={17} />
           {t(
-            "Documents stay on this device. No government affiliation.|दस्तावेज़ इसी डिवाइस पर रहते हैं। स्वतंत्र सेवा।|दस्तऐवज या उपकरणावरच राहतात. स्वतंत्र सेवा.|દસ્તાવેજ આ ઉપકરણ પર રહે છે. સ્વતંત્ર સેવા.",
+            "Files stay on this device. Session clears after 5 minutes of inactivity.|दस्तावेज़ इसी डिवाइस पर रहते हैं। स्वतंत्र सेवा।|दस्तऐवज या उपकरणावरच राहतात. स्वतंत्र सेवा.|દસ્તાવેજ આ ઉપકરણ પર રહે છે. સ્વતંત્ર સેવા.",
           )}
         </footer>
       </main>

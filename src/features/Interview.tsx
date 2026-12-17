@@ -9,7 +9,13 @@ export function Interview({
   save,
   user,
   l,
+  skip,
+  K,
+  go,
 }: {
+  skip: string[];
+  K: (keys: string[]) => void;
+  go: (n: number, matches?: boolean) => void;
   f: Facts;
   save: (f: Facts) => void;
   user: any;
@@ -19,7 +25,6 @@ export function Interview({
     [s, S] = useState(""),
     [msg, M] = useState(""),
     [draft, D] = useState<Facts>({}),
-    [skip, K] = useState<string[]>([]),
     [busy, B] = useState(false),
     [reading, R] = useState(false),
     [listening, L] = useState(false);
@@ -56,7 +61,7 @@ export function Interview({
   const title = key
     ? t(intro[key] || label(key))
     : t(
-        "Review your matches below|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
+        "Your screening is complete|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
       );
   const binary = key && !numeric.includes(key);
   const yes = t("Yes|हाँ|होय|હા"),
@@ -132,7 +137,7 @@ export function Interview({
         if (
           !confirm(
             t(
-              "Send just this fictional message and question type to Gemini? Omit names, IDs and contacts.|केवल यह काल्पनिक संदेश और सवाल का प्रकार Gemini को भेजें? नाम या पहचान न लिखें।|काल्पनिक संदेश व प्रश्न प्रकार Gemini ला पाठवू?|કાલ્પનિક સંદેશ અને પ્રશ્નનો પ્રકાર Gemini ને મોકલવો છે?",
+              "Send this reply and question type to Gemini? Omit names, IDs and contacts.|केवल यह काल्पनिक संदेश और सवाल का प्रकार Gemini को भेजें? नाम या पहचान न लिखें।|काल्पनिक संदेश व प्रश्न प्रकार Gemini ला पाठवू?|કાલ્પનિક સંદેશ અને પ્રશ્નનો પ્રકાર Gemini ને મોકલવો છે?",
             ),
           )
         )
@@ -173,196 +178,211 @@ export function Interview({
     (a) => a.status === "possible",
   ).length;
   return (
-    <section className="panel interview">
-      <div className="row">
-        <small>
-          {t(
-            "FAMILY INTERVIEW|परिवार की जानकारी|कुटुंबाची माहिती|પરિવારની માહિતી",
-          )}
-          　/　{Object.keys(f).length} ✓
-        </small>
-        <button
-          className="chip"
-          aria-pressed={reading}
-          onClick={() => {
-            if (reading) window.speechSynthesis?.cancel();
-            R(!reading);
-          }}
-        >
-          <Volume2 size={17} />
-          {reading ? t("Mute|बंद|बंद|બંધ") : t("Read aloud|सुनें|ऐका|સાંભળો")}
-        </button>
-      </div>
-      {Object.keys(f).length > 0 && (
-        <div className="history">
-          {Object.entries(f)
-            .slice(-2)
-            .map(([k, v]) => (
-              <div key={k}>
-                {label(k)} <b>{value(k, v)}</b>
-              </div>
-            ))}
-        </div>
-      )}
-      <div className="bubble" aria-live="polite">
-        <small>HAQ　✳</small>
-        <h2>{title}</h2>
-      </div>
-      {key && (
-        <>
-          <details>
-            <summary>
-              {t("Why ask this?|यह क्यों पूछते हैं?|हे का विचारता?|આ કેમ પૂછો છો?")}
-            </summary>
-            <p>
-              {["family", "children"].includes(key)
-                ? t(
-                    "This describes your household. Skip if you prefer. It does not decide the four built-in matches.|परिवार की जानकारी वैकल्पिक है। इससे चार योजनाओं का निर्णय नहीं होता।|कुटुंबाची माहिती ऐच्छिक आहे. चार योजनांचे निकाल बदलत नाहीत.|પરિવારની માહિતી વૈકલ્પિક છે. ચાર યોજનાઓનો નિર્ણય બદલાતો નથી.",
-                  )
-                : screen({}, user.extras)
-                    .filter((r: any, i) =>
-                      i < 2
-                        ? assess({ pension: "1" }, i).rows.some(
-                            (x) => x.key === key,
-                          )
-                        : Object.hasOwn(r.rules, key),
-                    )
-                    .map((x) => t(x.title))
-                    .join(" · ")}
-            </p>
-          </details>
-          <div className="row">
-            {binary &&
-              [yes, no].map((x, i) => (
-                <button
-                  className="chip"
-                  disabled={busy}
-                  key={x}
-                  onClick={() => commit({ [key]: String(1 - i) })}
-                >
-                  {x}
-                </button>
-              ))}
-            <button
-              disabled={busy}
-              onClick={() => {
-                K([...skip, key]);
-                D({});
-                S("");
-                M("");
-              }}
-            >
-              {t("Skip for now|अभी छोड़ें|आत्ता वगळा|હમણાં છોડો")} →
-            </button>
-          </div>
-          <div className="line">
-            <input
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={500}
-              placeholder={hint}
-              aria-label={hint}
-              value={s}
-              disabled={busy}
-              onChange={(e) => {
-                D({});
-                S(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && s) review();
-              }}
-            />
-            <button aria-label="Microphone" className="chip" onClick={dictate}>
-              {listening ? "◼" : <Mic size={18} />}
-            </button>
-            <button
-              className="primary"
-              disabled={busy || !s.trim()}
-              onClick={() => review()}
-            >
-              {t("Review|जाँचें|तपासा|તપાસો")} <ArrowRight size={16} />
-            </button>
-          </div>
-          {user.ai && (
-            <button disabled={busy || !s.trim()} onClick={() => review(true)}>
-              ✳{" "}
-              {t(
-                "Interpret with Gemini|Gemini से समझें|Gemini वापरा|Gemini વાપરો",
-              )}
-            </button>
-          )}
-          <p role="status">{busy ? "…" : msg}</p>
-          {!!Object.keys(draft).length && (
-            <div className="bubble">
-              {Object.entries(draft).map(([k, v]) => (
-                <p key={k}>
-                  {label(k)} · <b>{value(k, v)}</b>
-                </p>
-              ))}
-              <button className="primary" onClick={() => commit(draft)}>
-                {t("Confirm answers|पुष्टि करें|पुष्टी करा|પુષ્ટિ કરો")}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-      <details>
-        <summary>
-          {t("Review answers|उत्तर जाँचें|उत्तरे तपासा|જવાબ તપાસો")} ·{" "}
-          {Object.keys(f).length}
-        </summary>
-        {Object.entries(f)
-          .filter(([k]) => Object.hasOwn(questions, k))
-          .map(([k, v]) => (
-            <div className="notice" key={k}>
-              {label(k)} · {value(k, v)}
-              <button
-                onClick={() => {
-                  const next = { ...f };
-                  delete next[k];
-                  save(next);
-                  K([]);
-                  D({});
-                  S("");
-                }}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-      </details>
-      <div className="row">
-        <strong>
-          {matched}{" "}
-          {t("potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
-        </strong>
-        {!!skip.length && (
-          <button onClick={() => K([])}>
-            ↺ {t("Skipped|छोड़े गए|वगळलेले|છોડેલા")}
-          </button>
+    <div className="checkPage">
+      <h1>{t("Eligibility check|पात्रता जाँच|पात्रता तपासणी|પાત્રતા તપાસ")}</h1>
+      <p className="lead">
+        {t(
+          "Answer a few questions to find schemes that fit your household.|परिवार की योजनाएँ खोजने के लिए कुछ सवालों के जवाब दें।|कुटुंबासाठी योजना शोधण्यासाठी प्रश्नांची उत्तरे द्या.|પરિવાર માટે યોજનાઓ શોધવા થોડા જવાબ આપો.",
         )}
-        <button
-          disabled={busy}
-          className="chip"
-          onClick={() => {
-            K([]);
-            save({
-              ...sample(0),
-              ...sample(1),
-              age: "65",
-              bank: "1",
-              debit: "1",
-              family: "4",
-              children: "1",
-            });
-            D({});
-            S("");
-            M("");
-          }}
-        >
-          {t("Try a demo family|उदाहरण परिवार|नमुना कुटुंब|ઉદાહરણ પરિવાર")}
-        </button>
+      </p>
+      <div className="workgrid">
+        <section className="panel interview">
+          <div className="row">
+            <small>
+              {key
+                ? t("Question|प्रश्न|प्रश्न|પ્રશ્ન") +
+                  " " +
+                  String(keys.indexOf(key) + 1).padStart(2, "0")
+                : t("Summary|सारांश|सारांश|સારાંશ")}
+            </small>
+            <button
+              className="chip"
+              aria-pressed={reading}
+              onClick={() => {
+                if (reading) window.speechSynthesis?.cancel();
+                R(!reading);
+              }}
+            >
+              <Volume2 size={17} />
+              {reading ? t("Mute|बंद|बंद|બંધ") : t("Read aloud|सुनें|ऐका|સાંભળો")}
+            </button>
+          </div>
+          <progress
+            value={keys.filter((k) => valid(k, f[k])).length}
+            max={keys.length}
+            aria-label="Progress"
+          />
+          <div className="bubble" aria-live="polite">
+            <h2>{title}</h2>
+          </div>
+          {key && (
+            <>
+              <details className="why">
+                <summary>
+                  {t("Why ask this?|यह क्यों पूछते हैं?|हे का विचारता?|આ કેમ પૂછો છો?")}
+                </summary>
+                <p>
+                  {["family", "children"].includes(key)
+                    ? t(
+                        "This describes your household. Skip if you prefer. It does not decide the four built-in matches.|परिवार की जानकारी वैकल्पिक है। इससे चार योजनाओं का निर्णय नहीं होता।|कुटुंबाची माहिती ऐच्छिक आहे. चार योजनांचे निकाल बदलत नाहीत.|પરિવારની માહિતી વૈકલ્પિક છે. ચાર યોજનાઓનો નિર્ણય બદલાતો નથી.",
+                      )
+                    : screen({}, user.extras)
+                        .filter((r: any, i) =>
+                          i < 2
+                            ? assess({ pension: "1" }, i).rows.some(
+                                (x) => x.key === key,
+                              )
+                            : Object.hasOwn(r.rules, key),
+                        )
+                        .map((x) => t(x.title))
+                        .join(" · ")}
+                </p>
+              </details>
+              <div className="row">
+                {binary &&
+                  [yes, no].map((x, i) => (
+                    <button
+                      className="chip"
+                      disabled={busy}
+                      key={x}
+                      onClick={() => commit({ [key]: String(1 - i) })}
+                    >
+                      {x}
+                    </button>
+                  ))}
+              </div>
+              <div className="line">
+                <input
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={500}
+                  placeholder={hint}
+                  aria-label={hint}
+                  value={s}
+                  disabled={busy}
+                  onChange={(e) => {
+                    D({});
+                    S(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && s) review();
+                  }}
+                />
+                <button
+                  aria-label="Microphone"
+                  className="chip"
+                  onClick={dictate}
+                >
+                  {listening ? "◼" : <Mic size={18} />}
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !s.trim()}
+                  onClick={() => review()}
+                >
+                  {t("Review|जाँचें|तपासा|તપાસો")} <ArrowRight size={16} />
+                </button>
+              </div>
+              <div className="options">
+                {" "}
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    K([...skip, key]);
+                    D({});
+                    S("");
+                    M("");
+                  }}
+                >
+                  {t("Skip for now|अभी छोड़ें|आत्ता वगळा|હમણાં છોડો")} →
+                </button>
+                {user.ai && (
+                  <button
+                    disabled={busy || !s.trim()}
+                    onClick={() => review(true)}
+                  >
+                    {t("Use Gemini|Gemini से समझें|Gemini वापरा|Gemini વાપરો")}
+                  </button>
+                )}
+              </div>
+              <p role="status">{busy ? "…" : msg}</p>
+              {!!Object.keys(draft).length && (
+                <div className="bubble">
+                  {Object.entries(draft).map(([k, v]) => (
+                    <p key={k}>
+                      {label(k)} · <b>{value(k, v)}</b>
+                    </p>
+                  ))}
+                  <button className="primary" onClick={() => commit(draft)}>
+                    {t("Confirm answers|पुष्टि करें|पुष्टी करा|પુષ્ટિ કરો")}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {!key && (
+            <button className="primary" onClick={() => go(3)}>
+              {t("View schemes|योजनाएँ देखें|योजना पाहा|યોજનાઓ જુઓ")}{" "}
+              <ArrowRight size={17} />
+            </button>
+          )}
+          {!!skip.length && (
+            <button onClick={() => K([])}>
+              ↺{" "}
+              {t("Review skipped questions|छोड़े गए सवाल|वगळलेले प्रश्न|છોડેલા પ્રશ્નો")}
+            </button>
+          )}
+        </section>
+        <aside className="overview">
+          <h3>{t("Your progress|आपकी प्रगति|तुमची प्रगती|તમારી પ્રગતિ")}</h3>
+          <div className="stats">
+            <button onClick={() => go(3, true)}>
+              <strong>{matched}</strong>
+              {t("Potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
+              <ArrowRight size={16} />
+            </button>
+            <button onClick={() => go(3)}>
+              <strong>{screen(f, user.extras).length}</strong>
+              {t("All schemes|सभी योजनाएँ|सर्व योजना|બધી યોજનાઓ")}
+              <ArrowRight size={16} />
+            </button>
+          </div>
+          {!!Object.keys(f).length && (
+            <details>
+              <summary>
+                {t("Review answers|उत्तर जाँचें|उत्तरे तपासा|જવાબ તપાસો")} ·{" "}
+                {Object.keys(f).length}
+              </summary>
+              {Object.entries(f)
+                .filter(([k]) => Object.hasOwn(questions, k))
+                .map(([k, v]) => (
+                  <div className="notice" key={k}>
+                    {label(k)} · {value(k, v)}
+                    <button
+                      aria-label={"Remove " + label(k)}
+                      onClick={() => {
+                        const next = { ...f };
+                        delete next[k];
+                        save(next);
+                        K([]);
+                        D({});
+                        S("");
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+            </details>
+          )}
+          {user.token && (
+            <button className="link" onClick={() => go(2)}>
+              {t("Manage alerts|सूचनाएँ प्रबंधित करें|सूचना व्यवस्थापित करा|સૂચના ગોઠવો")}{" "}
+              <ArrowRight size={15} />
+            </button>
+          )}
+        </aside>
       </div>
-    </section>
+    </div>
   );
 }

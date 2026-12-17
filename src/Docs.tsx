@@ -49,7 +49,7 @@ export default function Docs({
       <section className="panel">
         <p>
           {t(
-            "First page only • Fictional data • Local extraction|केवल पहला पृष्ठ • काल्पनिक डेटा • स्थानीय जाँच|फक्त पहिले पान • काल्पनिक माहिती • स्थानिक तपासणी|ફક્ત પ્રથમ પાનું • કાલ્પનિક માહિતી • સ્થાનિક તપાસ",
+            "Use a sample file. Only the first page is read on this device.|केवल पहला पृष्ठ • काल्पनिक डेटा • स्थानीय जाँच|फक्त पहिले पान • काल्पनिक माहिती • स्थानिक तपासणी|ફક્ત પ્રથમ પાનું • કાલ્પનિક માહિતી • સ્થાનિક તપાસ",
           )}
         </p>
         <input
@@ -80,11 +80,16 @@ export default function Docs({
         >
           {t("Example|उदाहरण|उदाहरण|ઉદાહરણ")}
         </button>
-        {busy ? (
-          "…"
-        ) : (
-          <textarea spellCheck={false} aria-label="OCR" readOnly value={raw} />
-        )}
+        {busy
+          ? "…"
+          : raw && (
+              <textarea
+                spellCheck={false}
+                aria-label="OCR"
+                readOnly
+                value={raw}
+              />
+            )}
         {err && (
           <p role="alert">
             {t(

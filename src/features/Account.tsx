@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { api, proof } from "../services/api";
 import { langs, names, translate } from "../rules";
-import { ShieldCheck, ArrowRight } from "lucide-react";
+import { ShieldCheck, ArrowRight, Globe2, Eye, EyeOff } from "lucide-react";
 export function Account({ onLogin }: { onLogin: (x: any) => void }) {
   const [l, L] = useState(+localStorage.lang || 0),
     t = translate(l);
@@ -20,7 +20,7 @@ export function Account({ onLogin }: { onLogin: (x: any) => void }) {
         alias: id,
         proof: await proof(id, pass),
       });
-      onLogin(v);
+      onLogin({ ...v, alias: id });
     } catch (e) {
       E((e as Error).message);
     } finally {
@@ -28,112 +28,162 @@ export function Account({ onLogin }: { onLogin: (x: any) => void }) {
       P("");
     }
   }
+  const [visible, show] = useState(false);
   return (
-    <main className="wrap welcome">
-      <div className="row">
+    <main className="auth">
+      <section className="portrait">
         <div className="brand">
-          <img src="/mark.svg" width="37" /> HaqEngine
+          <img src="/mark.svg" width="38" alt="" />
+          HaqEngine
         </div>
-        <select
-          className="lang"
-          aria-label="Language"
-          value={l}
-          onChange={(e) => {
-            L(+e.target.value);
-            localStorage.lang = e.target.value;
-            document.documentElement.lang = langs[+e.target.value];
-          }}
-        >
-          {names.map((s, i) => (
-            <option key={s} value={i}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="entry">
-        <section className="hero">
-          <small>ENIGMA 2.0　/　EN2–53</small>
+        <div className="caption">
+          <span className="accent" />
           <h1>
             {t(
-              "Find support for your family.|अपने परिवार के लिए योजनाएँ खोजें।|कुटुंबासाठी योजना शोधा.|તમારા પરિવાર માટે યોજનાઓ શોધો.",
+              "Find the benefits your family may qualify for.|अपने परिवार के लिए योजनाएँ खोजें।|कुटुंबासाठी योग्य योजना शोधा.|તમારા પરિવાર માટે યોજનાઓ શોધો.",
             )}
           </h1>
           <p>
             {t(
-              "Answer in your language. See why a scheme may fit, prepare a draft and track new matches.|अपनी भाषा में उत्तर दें, योजनाएँ खोजें और दस्तावेज़ तैयार करें।|तुमच्या भाषेत उत्तर द्या, योजना शोधा व मसुदा तयार करा.|તમારી ભાષામાં જવાબ આપો, યોજનાઓ શોધો અને ડ્રાફ્ટ બનાવો.",
+              "Check eligibility, prepare documents and follow new opportunities in your language.|अपनी भाषा में पात्रता जाँचें, दस्तावेज़ तैयार करें और नई योजनाओं की जानकारी पाएँ।|पात्रता तपासा, कागदपत्रे तयार करा आणि नवीन योजना शोधा.|પાત્રતા તપાસો, દસ્તાવેજો તૈયાર કરો અને નવી યોજનાઓ શોધો.",
             )}
           </p>
-        </section>
-        <form className="panel" onSubmit={start}>
-          <small>HAQENGINE　/　DEMO</small>
+        </div>
+      </section>
+      <div className="access">
+        <div className="accessTop">
+          <div className="brand">
+            <img src="/mark.svg" width="30" alt="" />
+            HaqEngine
+          </div>
+          <label className="lang">
+            <Globe2 size={16} />
+            <select
+              aria-label="Language"
+              value={l}
+              onChange={(e) => {
+                L(+e.target.value);
+                localStorage.lang = e.target.value;
+                document.documentElement.lang = langs[+e.target.value];
+              }}
+            >
+              {names.map((s, i) => (
+                <option key={s} value={i}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <form onSubmit={start}>
           <h2>
             {create
-              ? t("Create account|खाता बनाएँ|खाते तयार करा|ખાતું બનાવો")
-              : t("Sign in|साइन इन|प्रवेश करा|સાઇન ઇન")}
+              ? t("Create your account|खाता बनाएँ|खाते तयार करा|ખાતું બનાવો")
+              : t("Welcome back|स्वागत है|पुन्हा स्वागत आहे|સ્વાગત છે")}
           </h2>
+          <p>
+            {create
+              ? t(
+                  "Track your matches and get updates on new schemes.|नई योजनाओं की जानकारी पाएँ।|नवीन योजनांचे अपडेट मिळवा.|નવી યોજનાઓની માહિતી મેળવો.",
+                )
+              : t(
+                  "Sign in to continue your eligibility check.|पात्रता जाँच जारी रखने के लिए साइन इन करें।|पात्रता तपासण्यासाठी प्रवेश करा.|પાત્રતા તપાસવા સાઇન ઇન કરો.",
+                )}
+          </p>
           <label>
-            {t("Fictional alias|काल्पनिक नाम|काल्पनिक नाव|કાલ્પનિક નામ")}
+            {t("Username|यूज़रनेम|वापरकर्ता नाव|વપરાશકર્તા નામ")}
             <input
               required
-              pattern="[a-zA-Z0-9_]{3,32}"
-              placeholder="demo_family"
               autoComplete="username"
+              spellCheck={false}
+              autoCapitalize="none"
+              pattern="[a-zA-Z0-9_]{3,32}"
+              placeholder={t(
+                "Enter your username|यूज़रनेम लिखें|वापरकर्ता नाव लिहा|નામ લખો",
+              )}
               value={alias}
               onChange={(e) => A(e.target.value)}
             />
           </label>
-          <label>
-            {t(
-              "Password · 12+ characters|पासवर्ड · 12+ अक्षर|पासवर्ड · १२+ अक्षरे|પાસવર્ડ · ૧૨+ અક્ષર",
-            )}
+          {create && (
+            <p className="hint">
+              {t(
+                "Use 3–32 letters, numbers or underscores. Avoid personal details.|3–32 अंग्रेज़ी अक्षर, अंक या _ रखें।|३–३२ इंग्रजी अक्षरे, अंक किंवा _ वापरा.|૩–૩૨ અંગ્રેજી અક્ષર, અંક અથવા _ વાપરો.",
+              )}
+            </p>
+          )}
+          <label htmlFor="password">{t("Password|पासवर्ड|पासवर्ड|પાસવર્ડ")}</label>
+          <div className="pass">
             <input
               required
-              type="password"
+              id="password"
+              type={visible ? "text" : "password"}
               minLength={12}
               maxLength={128}
               autoComplete={create ? "new-password" : "current-password"}
+              placeholder={
+                create
+                  ? t(
+                      "At least 12 characters|कम से कम 12 अक्षर|किमान १२ अक्षरे|ઓછામાં ઓછા ૧૨ અક્ષર",
+                    )
+                  : t("Enter your password|पासवर्ड लिखें|पासवर्ड लिहा|પાસવર્ડ લખો")
+              }
               value={pass}
               onChange={(e) => P(e.target.value)}
             />
-          </label>
+            <button
+              type="button"
+              aria-label={visible ? "Hide password" : "Show password"}
+              onClick={() => show(!visible)}
+            >
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
           {err && <p role="alert">{err}</p>}
-          <button disabled={busy} className="primary">
+          <button className="primary" type="submit" disabled={busy}>
             {busy
               ? "…"
               : create
-                ? t("Create & continue|खाता बनाएँ|खाते तयार करा|ખાતું બનાવો")
-                : t("Sign in|साइन इन|प्रवेश करा|સાઇન ઇન")}{" "}
-            <ArrowRight size={16} />
+                ? t("Create account|खाता बनाएँ|खाते तयार करा|ખાતું બનાવો")
+                : t("Sign in|साइन इन|प्रवेश करा|સાઇન ઇન")}
+            <ArrowRight size={18} />
           </button>
+          <div className="or">{t("or|या|किंवा|અથવા")}</div>
           <button
             type="button"
-            onClick={() => {
-              C(!create);
-              E("");
-            }}
-          >
-            {create
-              ? t("Back to sign in|वापस|मागे|પાછા")
-              : t(
-                  "Create a demo account|डेमो खाता बनाएँ|डेमो खाते उघडा|ડેમો ખાતું બનાવો",
-                )}
-          </button>
-          <button
-            type="button"
-            className="chip"
+            className="secondary"
             onClick={() => onLogin({ guest: true })}
           >
-            {t("Explore as guest|अतिथि के रूप में देखें|पाहुणे म्हणून पहा|મહેમાન તરીકે જુઓ")}
+            {t("Continue as guest|अतिथि के रूप में देखें|पाहुणे म्हणून पहा|મહેમાન તરીકે જુઓ")}
           </button>
+          <div className="switch">
+            {create
+              ? t("Already registered?|पहले से खाता है?|खाते आहे का?|ખાતું છે?")
+              : t(
+                  "New to HaqEngine?|पहली बार आए हैं?|पहिल्यांदा आलात?|પ્રથમ મુલાકાત?",
+                )}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                C(!create);
+                E("");
+                show(false);
+                P("");
+              }}
+            >
+              {create
+                ? t("Sign in|साइन इन|प्रवेश करा|સાઇન ઇન")
+                : t("Create account|खाता बनाएँ|खाते तयार करा|ખાતું બનાવો")}
+            </button>
+          </div>
         </form>
+        <footer>
+          <ShieldCheck size={16} />
+          {t(
+            "Independent service. Use sample data during this preview.|स्वतंत्र सेवा। केवल नमूना डेटा इस्तेमाल करें।|स्वतंत्र सेवा. नमुना माहिती वापरा.|સ્વતંત્ર સેવા. નમૂનાની માહિતી વાપરો.",
+          )}
+        </footer>
       </div>
-      <footer>
-        <ShieldCheck />
-        {t(
-          "Fictional data only. Use a unique demo password. No government affiliation.|केवल काल्पनिक डेटा। अलग पासवर्ड रखें। सरकारी सेवा नहीं।|फक्त काल्पनिक माहिती. वेगळा पासवर्ड वापरा.|ફક્ત કાલ્પનિક માહિતી. અલગ પાસવર્ડ વાપરો.",
-        )}
-      </footer>
     </main>
   );
 }
@@ -212,9 +262,9 @@ export function Tracking({
   return (
     <section className="panel tracker">
       <small>
-        72 H　/　{t("BACKGROUND CHECKS|स्वचालित जाँच|स्वयंचलित तपासणी|આપમેળે તપાસ")}
+        {t("BACKGROUND CHECKS|स्वचालित जाँच|स्वयंचलित तपासणी|આપમેળે તપાસ")}
       </small>
-      <h2>{t("Your match alerts|आपकी सूचनाएँ|तुमच्या सूचना|તમારી સૂચનાઓ")}</h2>
+      <h2>{t("Scheme alerts|आपकी सूचनाएँ|तुमच्या सूचना|તમારી સૂચનાઓ")}</h2>
       {user.checked && (
         <p>
           {t("Last checked|पिछली जाँच|शेवटची तपासणी|છેલ્લી તપાસ")} ·{" "}
@@ -227,7 +277,7 @@ export function Tracking({
             " · " +
             new Date(user.due).toLocaleString()
           : t(
-              "Save your answers to enable background matching.|स्वचालित जाँच के लिए उत्तर सहेजें।|तपासणीसाठी उत्तरे जतन करा.|તપાસ માટે જવાબ સાચવો.",
+              "Save your answers to check for new matches every three days.|स्वचालित जाँच के लिए उत्तर सहेजें।|तपासणीसाठी उत्तरे जतन करा.|તપાસ માટે જવાબ સાચવો.",
             )}
       </p>
       <div className="row">
@@ -261,7 +311,11 @@ export function Tracking({
             {user.push ? "Disable push" : "Enable push"}
           </button>
         ) : (
-          <span>In-app alerts only</span>
+          <span>
+            {t(
+              "In-app alerts only|केवल ऐप में सूचनाएँ|फक्त अ‍ॅपमध्ये सूचना|માત્ર એપમાં સૂચનાઓ",
+            )}
+          </span>
         )}
       </div>
       <p role="status">{busy ? "…" : msg}</p>
@@ -273,9 +327,12 @@ export function Tracking({
           <span>{new Date(item.at).toLocaleDateString()}</span>
         </div>
       ))}
-      <button onClick={() => run("delete")}>
-        {t("Delete account|खाता हटाएँ|खाते हटवा|ખાતું કાઢો")}
-      </button>
+      <details className="danger">
+        <summary>{t("Account settings|खाता सेटिंग|खाते सेटिंग|ખાતા સેટિંગ")}</summary>
+        <button onClick={() => run("delete")}>
+          {t("Delete account|खाता हटाएँ|खाते हटवा|ખાતું કાઢો")}
+        </button>
+      </details>
     </section>
   );
 }

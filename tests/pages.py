@@ -48,7 +48,7 @@ with sync_playwright() as p:
     assert "Exclusion found" in page.locator(".summary").inner_text()
     page.locator("#kcc").fill("50000")
     page.locator("nav button").first.click()
-    page.locator("summary").click()
+    page.locator("main summary").click()
     page.locator("[type=password]").fill("fictional demo phrase")
     page.get_by_text("Save", exact=True).click()
     page.wait_for_selector('details:has-text("✓")')
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     assert vault and "50000" not in vault and "fictional" not in vault
     page.context.set_offline(True)
     page.reload()
-    page.locator("summary").click()
+    page.locator("main summary").click()
     page.locator("[type=password]").fill("fictional demo phrase")
     page.get_by_text("Unlock", exact=True).click()
     page.wait_for_selector('.card:has-text("Potential match")')
