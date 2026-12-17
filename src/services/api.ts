@@ -9,7 +9,10 @@ export async function api(path: string, body: unknown = {}, token = "") {
     cache: "no-store",
   });
   const value = await r.json().catch(() => null);
-  if (!r.ok || !value) throw Error(value?.error || "Service unavailable");
+  if (!r.ok || !value)
+    throw Object.assign(Error(value?.error || "Service unavailable"), {
+      code: r.status,
+    });
   return value;
 }
 export async function proof(alias: string, pass: string) {

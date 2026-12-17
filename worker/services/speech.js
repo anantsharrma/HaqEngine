@@ -37,13 +37,11 @@ export async function transcribe(db, env, row, b) {
   ensure(response.ok, 503, "Could not transcribe. Try a shorter message.");
   const { transcript } = await response.json();
   ensure(
-    typeof transcript === "string" &&
-      transcript.trim() &&
-      transcript.length <= 500,
+    typeof transcript === "string" && transcript.trim(),
     422,
-    "Say a shorter reply",
+    "We could not hear that clearly. Please say it again.",
   );
-  return { transcript };
+  return { transcript: transcript.trim().slice(0, 500) };
 }
 
 // Synthesize a public prompt only. Never forward arbitrary text or confirmed values.

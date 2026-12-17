@@ -49,6 +49,13 @@ body:has(.voiceRoom[open]) {
   font-size: clamp(21px, 3.5vw, 32px);
   line-height: 1.35;
 }
+.voiceRoom .voiceNote {
+  margin: 10px auto 0;
+  max-width: 560px;
+  text-align: center;
+  color: #b4540a;
+  font-weight: 600;
+}
 .voiceOrb {
   width: clamp(88px, 24vmin, 210px);
   aspect-ratio: 1;

@@ -310,6 +310,24 @@ test("Sarvam supports all four languages, authenticated audio only", async (t) =
     );
   assert.deepEqual(locales, ["en-IN", "hi-IN", "mr-IN", "gu-IN"]);
 });
+test("empty transcript asks to repeat and long transcripts are truncated", async (t) => {
+  const { env, req } = demo();
+  const { token } = await req("register", credentials);
+  env.SARVAM_API_KEY = "test";
+  const audio = btoa("fake audio sample");
+  const replies = [{ transcript: "   " }, { transcript: "a".repeat(640) }];
+  t.mock.method(globalThis, "fetch", async () => Response.json(replies.shift()));
+  await assert.rejects(
+    req("speech", { audio, lang: 0, mime: "audio/webm" }, token),
+    { code: 422 },
+  );
+  const heard = await req(
+    "speech",
+    { audio, lang: 0, mime: "audio/webm" },
+    token,
+  );
+  assert.equal(heard.transcript.length, 500);
+});
 test("completion gate, read receipts and storage pruning follow confirmed answers", async () => {
   const { db, req } = demo();
   const { token } = await req("register", credentials);

@@ -76,9 +76,11 @@ function Session({
   }
   const t = translate(l);
   const [status, set] = useState("idle");
+  const [note, setNote] = useState("");
   const active = useRef<MediaRecorder | null>(null),
     live = useRef(true);
   const timer = useRef<number>(0);
+  const tries = useRef(0);
   useEffect(() => {
     live.current = true;
     const el = dialog.current!;
@@ -92,6 +94,8 @@ function Session({
   useEffect(() => {
     if (last.current === title) return;
     last.current = title;
+    tries.current = 0;
+    setNote("");
     if (paused.current) return;
     const audio = player.current!;
     set("speaking");
@@ -189,9 +193,23 @@ function Session({
           );
           if (live.current) {
             reply(result.transcript);
+            setNote("");
+            tries.current = 0;
             set("idle");
           }
-        } catch {
+        } catch (e) {
+          const unheard = (e as { code?: number })?.code === 422;
+          setNote(
+            unheard
+              ? t(
+                  "I could not hear that clearly. Please say it again.|वह साफ़ सुनाई नहीं दिया। दोबारा बोलें।|ते स्पष्ट ऐकिवले नाही. पुन्हा बोला.|એ ચોખ્ખું સંભળાયું નહીં. ફરી બોલો.",
+                )
+              : "",
+          );
+          if (unheard && tries.current++ < 1) {
+            void record();
+            return;
+          }
           set("failed");
         }
       };
@@ -246,6 +264,7 @@ function Session({
         </p>
         <h2>{title}</h2>
         {message && <p>{message}</p>}
+        {note && <p className="voiceNote">{note}</p>}
       </div>
       <footer>
         <p>
