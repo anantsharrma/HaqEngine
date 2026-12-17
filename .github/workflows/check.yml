@@ -8,20 +8,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci && npm run build
-      - run: |
+      - name: Python tests and browser setup
+        run: |
           pip install -r requirements.txt pytest playwright
-          python -m playwright install chromium --with-deps
+          bash scripts/ci-browser.sh
           python -m pytest -q
       - name: Check local server and offline document flow
         run: |
@@ -42,21 +43,23 @@ jobs:
       asset: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.pack.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci && npm test && npm run worker
-      - name: Bundle and test with disposable credentials
+      - name: Prepare browser
         run: |
           pip install playwright
-          python -m playwright install chromium --with-deps
+          bash scripts/ci-browser.sh
+      - name: Bundle and test with disposable credentials
+        run: |
           npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
           bash scripts/package-worker.sh "$cli"
