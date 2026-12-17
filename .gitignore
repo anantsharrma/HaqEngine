@@ -8,3 +8,7 @@ __pycache__/
 public/ocr/
 public/kyc.pdf
 .venv/
+
+.dev.vars*
+.wrangler/
+*.secrets.json
