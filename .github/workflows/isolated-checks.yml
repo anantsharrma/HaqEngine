@@ -1,0 +1,49 @@
+name: Isolated provider verification
+on:
+  push:
+    branches: [checks/fastapi-providers]
+permissions:
+  contents: read
+jobs:
+  providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 097ed0f35a975911a7ebd9cec4efceb57b77e4aa
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          npm ci
+          npm run worker
+          bash scripts/package-worker.sh
+          cd candidate
+          uv sync --python 3.13 --locked
+      - name: Run synthetic checks against the loopback Worker
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          set -euo pipefail
+          cd candidate
+          umask 077
+          node ../scripts/local.mjs
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          let vars = fs.readFileSync(".env","utf8");
+          for (const k of ["SARVAM_API_KEY","GEMINI_API_KEY"]) {
+            if (!process.env[k]) throw Error("Missing "+k);
+            vars=vars.replace(new RegExp("^"+k+"=$","m"),()=>k+"="+JSON.stringify(process.env[k]));
+          }
+          fs.writeFileSync(".env",vars)
+          JS
+          uv run --locked pywrangler dev --local --ip 127.0.0.1 --port 8794 > "$RUNNER_TEMP/worker.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true; rm -f .env' EXIT
+          curl -fsS --retry 40 --retry-delay 2 --retry-connrefused http://127.0.0.1:8794/api/health
+          sed -e 's|https://haqengine.anantsharrmaa.workers.dev|http://127.0.0.1:8794|g' -e '/^await probe("Email configuration"/,/^});/d' -e '/^  } catch (e) {/a\    process.exitCode = 1;' ../scripts/providers.mjs > local-check.mjs
+          node local-check.mjs
