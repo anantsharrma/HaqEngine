@@ -1,4 +1,3 @@
-import { people } from "../../src/services/family.ts";
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { cycle, gates } from "../config.js";
 import { monitoring, valid } from "../../src/services/catalog.ts";
@@ -99,7 +98,11 @@ export async function scan(
   now = Date.now(),
   member = "self",
 ) {
-  ensure(typeof member === "string" && Object.hasOwn(people, member), 400);
+  ensure(
+    typeof member === "string" &&
+      (member === "self" || /^link:[\w-]{1,120}$/.test(member)),
+    400,
+  );
   const prev = row.vault
     ? await sec.open(row.id, row.vault)
     : { matches: [], inbox: [] };
@@ -153,8 +156,11 @@ export async function scan(
     complete: false,
   };
   const members = {};
-  for (const slot of Object.keys(people)) {
-    if (slot === "self") continue;
+  const slots = new Set([
+    ...Object.keys(prev.members || {}).filter((slot) => slot.startsWith("link:")),
+  ]);
+  if (member.startsWith("link:")) slots.add(member);
+  for (const slot of slots) {
     const result = refresh(slot, prev.members?.[slot]);
     if (result) members[slot] = result;
   }

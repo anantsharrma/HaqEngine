@@ -2,9 +2,12 @@
 // when no end-to-end flow reaches it. Playwright suites cover the interactive paths.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 const store = { lang: "0" };
 globalThis.localStorage = store;
@@ -35,7 +38,7 @@ const t = (s) => s.split("|")[0];
 
 test("every component renders without throwing", async () => {
   const server = await createServer({
-    root: process.cwd(),
+    root,
     configFile: false,
     logLevel: "error",
     appType: "custom",

@@ -37,7 +37,7 @@ export default function Alerts({ t }: { t: (s: string) => string }) {
         current ||
         (await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: data.key,
+          applicationServerKey: data.vapidPublicKey,
         }));
       const r = await fetch("/api/watch", {
         method: "POST",
@@ -60,7 +60,7 @@ export default function Alerts({ t }: { t: (s: string) => string }) {
             "Follow one scheme. Saves your browser subscription and topic.|एक योजना चुनें। ब्राउज़र सदस्यता और विषय सहेजे जाएँगे।|एक योजना निवडा. सदस्यता व विषय जतन होईल.|એક યોજના પસંદ કરો. સભ્યપદ અને વિષય સચવાશે.",
           )}
         </p>
-        {data?.key && "PushManager" in window
+        {data?.vapidPublicKey && "PushManager" in window
           ? [...schemes, "Unsubscribe|बंद करें|बंद करा|બંધ કરો"].map((s, i) => (
               <button
                 className="chip"

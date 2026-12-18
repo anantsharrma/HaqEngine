@@ -15,14 +15,19 @@ type Props = {
   reply: (s: string, lang?: number) => void;
   onStart: () => void;
   disabled: boolean;
+  floating?: boolean;
+  textEntry?: boolean;
+  label?: string;
 };
 export function CloudMic(props: Props) {
   const [open, show] = useState(false);
-  const label = translate(props.l)("Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ");
+  const label = translate(props.l)(
+    props.label ?? "Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ",
+  );
   return (
     <>
       <button
-        className="voiceLaunch"
+        className={"voiceLaunch" + (props.floating ? " helpFab" : "")}
         aria-label={label}
         disabled={props.disabled}
         onClick={() => {
@@ -48,7 +53,10 @@ function Session({
   disabled,
   close,
   ai,
+  textEntry,
+  label,
 }: Props & { close: () => void }) {
+  const [typed, setTyped] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const player = useRef<HTMLAudioElement>(null);
   const context = useRef<AudioContext | null>(null);
@@ -77,6 +85,7 @@ function Session({
   const t = translate(l);
   const [status, set] = useState("idle");
   const [note, setNote] = useState("");
+  const [typedFallback, setTypedFallback] = useState(false);
   const active = useRef<MediaRecorder | null>(null),
     live = useRef(true);
   const timer = useRef<number>(0);
@@ -192,7 +201,15 @@ function Session({
             { audio, mime: mimeType, lang: l },
             token,
           );
-          if (live.current) {
+          if (live.current && result.fallback) {
+            setTypedFallback(true);
+            setNote(
+              t(
+                "Voice service is unavailable. Type your answer below.|आवाज़ सेवा उपलब्ध नहीं है। नीचे उत्तर लिखें।|आवाज सेवा उपलब्ध नाही. खाली उत्तर लिहा.|અવાજ સેવા ઉપલબ્ધ નથી. નીચે જવાબ લખો.",
+              ),
+            );
+            set("idle");
+          } else if (live.current) {
             reply(result.transcript, result.lang);
             setNote("");
             tries.current = 0;
@@ -240,17 +257,17 @@ function Session({
   const working = disabled || status === "working";
   const start = t("Start speaking|बोलें|बोला|બોલો");
   const send = t("Send answer|उत्तर भेजें|उत्तर पाठवा|જવાબ મોકલો");
-  const label = t("Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ");
+  const heading = t(label ?? "Voice mode|आवाज़ मोड|आवाज मोड|અવાજ મોડ");
   return (
     <dialog
       className="voiceRoom"
       ref={dialog}
-      aria-label={label}
+      aria-label={heading}
       onCancel={close}
     >
       <audio ref={player} />
       <header>
-        <strong>{label}</strong>
+        <strong>{heading}</strong>
         <button
           aria-label={t("End voice mode|बंद करें|बंद करा|બંધ કરો")}
           onClick={close}
@@ -276,6 +293,30 @@ function Session({
         <h2>{title}</h2>
         {message && <p>{message}</p>}
         {note && <p className="voiceNote">{note}</p>}
+        {(textEntry || typedFallback) && (
+          <form
+            className="voiceType"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = typed.trim();
+              if (!value) return;
+              setTyped("");
+              if (!working) void reply(value, l);
+            }}
+          >
+            <input
+              type="text"
+              value={typed}
+              maxLength={400}
+              aria-label={t("Type a question|प्रश्न लिखें|प्रश्न लिहा|પ્રશ્ન લખો")}
+              placeholder={t("Type a question|प्रश्न लिखें|प्रश्न लिहा|પ્રશ્ન લખો")}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+            <button type="submit" disabled={working || !typed.trim()}>
+              <ArrowUp />
+            </button>
+          </form>
+        )}
       </div>
       <footer>
         <p>

@@ -97,7 +97,7 @@ def responsive(page, label):
 
 def touch_targets(page, label):
     small = page.evaluate(
-        """() => [...document.querySelectorAll('nav button, .accountMenu summary, button.primary, button.secondary')]
+        """() => [...document.querySelectorAll('nav button, .accountMenu > summary, button.primary, button.secondary')]
         .filter((el) => el.offsetParent !== null && !el.disabled)
         .map((el) => { const r = el.getBoundingClientRect(); return { text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30), h: Math.round(r.height), w: Math.round(r.width) }; })
         .filter((x) => x.h < 44 || x.w < 44)"""
@@ -268,7 +268,7 @@ with sync_playwright() as playwright:
     expect(page.get_by_text("Tell me about your situation", exact=False)).to_be_visible()
 
     # Signed-in user can sign out through the account menu.
-    page.locator(".accountMenu summary").click()
+    page.locator(".accountMenu > summary").click()
     page.get_by_text("Sign out", exact=True).click()
     expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
 
@@ -408,9 +408,9 @@ with sync_playwright() as playwright:
         assert not overflow(page), f"150% interview overflow in language {lang}"
     page.get_by_role("button", name="A · Reset text size").click()
     page.set_viewport_size({"width":390,"height":820})
-    page.locator(".familyPicker select").select_option("parent1")
-    expect(page.locator(".familyPicker small")).to_contain_text("permission")
     page.locator(".familyPicker select").select_option("self")
+    options = page.locator(".familyPicker select option").all_inner_texts()
+    assert options == ["Myself"], options
     expect(page.locator(".familyPicker small")).to_have_count(0)
     # Error state: first save fails, message shown, typed answers kept, retry succeeds.
     save_state = {"fail": True}
@@ -425,7 +425,7 @@ with sync_playwright() as playwright:
     page.route("**/api/**", flaky)
     page.locator(".interview input").fill("I am 65 years old, pension 2000")
     page.get_by_text("Send", exact=True).click()
-    page.locator(".accountMenu summary").click()
+    page.locator(".accountMenu > summary").click()
     page.get_by_text("Use sample answers", exact=True).click()
     page.locator(".stats button").first.click()
     page.locator("nav button").last.click()
@@ -435,18 +435,16 @@ with sync_playwright() as playwright:
     expect(page.locator(".tracker .notice")).to_have_count(3)
     responsive(page, "tracking")
 
-    # Rescan after reload keeps the dashboard populated (reload starts a fresh signed-out session).
+    # Rescan after reload keeps the dashboard populated; the session survives the reload.
     page.reload()
-    page.locator("[autocomplete=username]").fill(alias)
-    page.locator("[type=password]").fill(password)
-    page.locator("form button.primary").click()
+    expect(page.locator(".accountMenu > summary")).to_be_visible()
     page.locator("nav button").last.click()
     expect(page.locator(".tracker")).to_be_visible()
     page.get_by_text("Rescan saved profile", exact=True).click()
     expect(page.locator(".tracker .notice")).to_have_count(3)
 
     # Delete account cleans up test data.
-    page.locator(".accountMenu summary").click()
+    page.locator(".accountMenu > summary").click()
     page.get_by_text("Account settings", exact=True).click()
     page.get_by_text("Delete account", exact=True).click()
 

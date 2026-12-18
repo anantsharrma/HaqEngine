@@ -31,6 +31,29 @@ const official = new Set([
   "www.pmjdy.gov.in",
   "www.labour.gov.in",
   "labour.gov.in",
+  "www.nsap.nic.in",
+  "nsap.nic.in",
+  "www.pmvishwakarma.gov.in",
+  "pmvishwakarma.gov.in",
+  "ssp.rajasthan.gov.in",
+  "www.india.gov.in",
+  "india.gov.in",
+  "nrega.nic.in",
+  "www.nrega.nic.in",
+  "rural.gov.in",
+  "www.rural.gov.in",
+  "pmayg.gov.in",
+  "www.pmayg.gov.in",
+  "janman.nic.in",
+  "www.janman.nic.in",
+  "nhm.gov.in",
+  "www.nhm.gov.in",
+  "wcd.nic.in",
+  "www.wcd.nic.in",
+  "scholarships.gov.in",
+  "www.ayush.gov.in",
+  "ayush.gov.in",
+  "www.udyamimitra.gov.in",
 ]);
 const builtins = screen({});
 export function safeURL(raw, base) {
@@ -124,6 +147,11 @@ export function candidate(db, raw, title) {
   const url = safeURL(raw);
   if (!url || builtins.some((x) => x.url === url)) return false;
   const u = new URL(url);
+  const schemePath =
+    /^\/schemes?\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname) ||
+    /^\/(yojana|schemes|scheme)y?[a-z-]*\/[a-z0-9-]+\/?$/i.test(u.pathname) ||
+    (/^(www\.)?(india\.gov\.in|ssp\.rajasthan\.gov\.in)$/.test(u.hostname) &&
+      /^\/[a-z0-9-]{4,}\/?$/i.test(u.pathname));
   if (
     !(
       /^((www)\.)?mahadbt\.maharashtra\.gov\.in$/.test(u.hostname) &&
@@ -131,12 +159,21 @@ export function candidate(db, raw, title) {
       /^\?str=[a-f0-9]{32,256}$/i.test(u.search)
     ) &&
     (u.search ||
-      !(
+      (!(
         (u.hostname === "www.myscheme.gov.in" &&
           /^\/schemes\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)) ||
         (u.hostname === "socialjusticehry.gov.in" &&
-          /^\/[a-z0-9-]+\/$/.test(u.pathname))
-      ))
+          /^\/[a-z0-9-]+\/$/.test(u.pathname)) ||
+        (schemePath &&
+          !/^(www\.)?(pmkisan|financialservices|www\.pmuy|pmuy)\./.test(
+            u.hostname,
+          ))
+      ) &&
+        !(
+          u.hostname.endsWith(".gov.in") &&
+          /^\/[a-z0-9-]{4,}\/?$/i.test(u.pathname) &&
+          /scheme|yojana|benefit|allowance|pension/i.test(decodeURIComponent(u.pathname))
+        )))
   )
     return false;
   db.run(
@@ -181,7 +218,7 @@ export function candidateSearch(db, phrases) {
   return db.run(
     "SELECT url,title FROM (SELECT url,title," +
       score +
-      " AS relevance FROM candidates WHERE rules IS NULL) WHERE relevance>0 ORDER BY relevance DESC,url LIMIT 6",
+      " AS relevance FROM candidates WHERE rules IS NULL) WHERE relevance>0 ORDER BY relevance DESC,url LIMIT 12",
     ...terms,
   );
 }

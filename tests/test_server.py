@@ -60,3 +60,33 @@ def test_gemini_boundary(tmp_path, monkeypatch):
         r = client.post("/api/watch", json={"subscription":"PRIVATE"})
         assert r.status_code == 422 and "PRIVATE" not in r.text
         assert client.post(url, headers=h, json={"x":"a"*9000}).status_code == 413
+
+
+def test_parity_backend_and_fallbacks(tmp_path, monkeypatch):
+    monkeypatch.setenv("PARITY_DB_PATH", str(tmp_path / "parity.db"))
+    monkeypatch.setenv("PROFILE_KEY", "test-profile-key-for-parity-only-0000")
+    monkeypatch.setenv("ADMIN_TOKEN", "y" * 32)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+    with TestClient(server.app) as client:
+        r = client.post("/api/register", json={"alias": "parity_user", "proof": "p" * 32})
+        assert r.status_code == 200
+        h = {"Authorization": "Bearer " + r.json()["token"]}
+        assert client.post("/api/resume", headers=h, json={}).json()["alias"] == "parity_user"
+        saved = client.post("/api/save", headers=h, json={"facts": {"age": "40", "woman": "1", "_state": "Haryana"}})
+        assert saved.status_code == 200 and "needed" in saved.json()
+        voice = client.post("/api/speech", json={"audio": "AAAA", "lang": 1})
+        assert voice.status_code == 200 and voice.json()["fallback"] == "browser"
+        assist = client.post("/api/guest-assistant", json={"message": "I am 62 years old and a woman", "field": "situation", "lang": 0})
+        assert assist.json()["offline"] is True and assist.json()["facts"].get("age") == "62"
+        helped = client.post("/api/guest-help", json={"message": "what can you do", "lang": 0})
+        assert helped.json()["offline"] is True and helped.json()["say"]
+        invite = client.post("/api/family/invite", headers=h, json={"email": "family@example.com"})
+        assert invite.status_code == 200 and invite.json()["code"]
+        assert client.post("/api/staff/summary", json={}).status_code == 403
+        assert client.post("/api/staff/summary", headers={"Authorization": "Bearer " + "y" * 32}, json={}).status_code == 200
+        assert client.post("/api/email/start", json={"email": "a@b.co"}).status_code == 503
+        assert client.post("/api/logout", headers=h, json={}).status_code == 200
+        assert client.post("/api/resume", headers=h, json={}).status_code == 401

@@ -4,6 +4,14 @@ import React, { useState } from "react";
 import { api, proof } from "../services/api";
 import { langs, names, translate } from "../rules";
 import { ShieldCheck, ArrowRight, Globe2, Eye, EyeOff } from "lucide-react";
+export const TOKEN_KEY = "haq_session";
+export function saveSession(session: any) {
+  if (session?.token && !session.guest)
+    localStorage.setItem(TOKEN_KEY, session.token);
+}
+export function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+}
 export function Account({ onLogin }: { onLogin: (x: any) => void }) {
   const [l, L] = useState(+localStorage.lang || 0),
     t = translate(l);
@@ -23,6 +31,7 @@ export function Account({ onLogin }: { onLogin: (x: any) => void }) {
         proof: await proof(id, pass),
       });
       onLogin({ ...v, alias: id });
+      saveSession({ ...v, alias: id });
     } catch (e) {
       E((e as Error).message);
     } finally {

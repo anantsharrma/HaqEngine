@@ -24,6 +24,10 @@ export function database(sql) {
     "CREATE TABLE IF NOT EXISTS watch(url TEXT PRIMARY KEY,owner TEXT,kind TEXT,hash TEXT,checked INTEGER DEFAULT 0,due INTEGER DEFAULT 0,failed INTEGER DEFAULT 0,changed INTEGER DEFAULT 0)",
   );
   run("CREATE INDEX IF NOT EXISTS watch_due ON watch(due)");
+  run(
+    "CREATE TABLE IF NOT EXISTS links(requester TEXT,target TEXT,status TEXT,at INTEGER,from_label TEXT DEFAULT '',to_label TEXT DEFAULT '',PRIMARY KEY(requester,target))",
+  );
+  run("CREATE INDEX IF NOT EXISTS links_target ON links(target)");
   const get = (k) => run("SELECT value FROM meta WHERE id=?", k)[0]?.value;
   const set = (k, v) =>
     run("INSERT OR REPLACE INTO meta VALUES(?,?)", k, String(v));

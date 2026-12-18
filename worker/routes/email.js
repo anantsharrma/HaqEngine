@@ -16,7 +16,7 @@ export async function emailRoute(db, env, sec, ip, path, b) {
   return stage(db, env, sec, ip, b);
 }
 function status(db, env) {
-  return { enabled: mailReady(env) };
+  return { enabled: mailReady(env), fallback: "username" };
 }
 function start(db, env, sec, ip, b) {
   return verification(db, env, sec, ip, b, true);

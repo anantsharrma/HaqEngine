@@ -34,7 +34,7 @@ with sync_playwright() as p:
     page.locator(".interview input").fill("I am 65 years old, pension 2000")
     click("Send")
     page.locator(".interview .why").wait_for()
-    page.locator(".accountMenu summary").click()
+    page.locator(".accountMenu > summary").click()
     click("Use sample answers")
     page.locator(".stats button").first.click()
     assert page.locator(".listing .result").count()==3
@@ -42,7 +42,7 @@ with sync_playwright() as p:
     click("Save & monitor")
     page.get_by_text("Scan complete").wait_for()
     assert page.locator(".tracker .notice").count()==3
-    page.locator(".accountMenu summary").click()
+    page.locator(".accountMenu > summary").click()
     click("Sign out")
     page.locator("form").wait_for()
     login()

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { translate } from "../rules";
 import { api } from "../services/api";
+import { saveSession } from "./Account";
 export function EmailSignIn({
   l,
   onLogin,
@@ -22,11 +23,14 @@ export function EmailSignIn({
     report("");
     try {
       if (!challenge) issued((await api("email/start", { email })).challenge);
-      else
-        onLogin({
+      else {
+        const session = {
           ...(await api("email/verify", { email, challenge, code })),
-          alias: t("Email account|ईमेल खाता|ईमेल खाते|ઈમેલ ખાતું"),
-        });
+          alias: email.trim().toLowerCase(),
+        };
+        saveSession(session);
+        onLogin(session);
+      }
     } catch (err) {
       report((err as Error).message);
     } finally {

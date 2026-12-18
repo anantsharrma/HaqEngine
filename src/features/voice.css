@@ -12,6 +12,52 @@ button.voiceLaunch,
   padding: 0;
   flex: none;
 }
+button.helpFab {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: 54px;
+  height: 54px;
+  box-shadow: 0 6px 18px rgba(18, 76, 70, 0.28);
+}
+.voiceType {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  margin: 14px auto 0;
+}
+.voiceType input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #b9cfcb;
+  border-radius: 999px;
+  padding: 10px 14px;
+  font: inherit;
+  background: #fff;
+  color: #153f3b;
+}
+button.helpFab:hover,
+button.helpFab:focus-visible {
+  transform: translateY(-2px);
+  background: #d5e9e5;
+}
+button.helpFab:focus-visible {
+  outline: 2px solid #124c46;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.helpFab:hover,
+  button.helpFab:focus-visible {
+    transform: none;
+  }
+}
+@media (max-width: 920px) {
+  button.helpFab {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
 .voiceRoom[open] {
   display: flex;
   flex-direction: column;

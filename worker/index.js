@@ -107,8 +107,9 @@ export default {
       }
       if (url.pathname.startsWith("/api/")) {
         if (
-          req.headers.get("Origin") &&
-          req.headers.get("Origin") !== url.origin
+          (req.headers.get("Origin") &&
+            req.headers.get("Origin") !== url.origin) ||
+          req.headers.get("Sec-Fetch-Site") === "cross-site"
         )
           return reply({}, 403);
         return await registry(env).fetch(req);

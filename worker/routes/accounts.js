@@ -11,10 +11,11 @@ import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
 import { security, digest, limit } from "../services/security.js";
 import { reviewed, scan, subscription, approve } from "../services/scan.js";
-import { extract, summarize } from "../services/assistant.js";
+import { extract, summarize, help } from "../services/assistant.js";
 import { valid, validFocus } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
 import { alertCrash, crashReport } from "../services/alerts.js";
+import { offlineExtract, offlineHelp } from "../services/fallback.js";
 
 export async function route(db, env, request, path, b) {
   const sec = security(env),
@@ -24,7 +25,13 @@ export async function route(db, env, request, path, b) {
   );
   limit(db, ip, 80);
   async function converse() {
-    const result = await extract(env, b, reviewed(db));
+    let result;
+    try {
+      result = await extract(env, b, reviewed(db));
+    } catch (e) {
+      if (e?.code && e.code < 500) throw e;
+      result = offlineExtract(db, b, reviewed(db));
+    }
     result.search =
       result.scope === "uncovered" || result.uncovered.length
         ? candidateSearch(db, [
@@ -46,6 +53,22 @@ export async function route(db, env, request, path, b) {
     limit(db, "guest-chat:" + ip, 12, 600000);
     limit(db, "quota", 150, 86400000);
     return converse();
+  }
+  if (path === "guest-help") {
+    limit(db, "guest-chat:" + ip, 12, 600000);
+    limit(db, "quota", 150, 86400000);
+    const result = await help(env, { ...b, known: [] }).catch((e) => {
+      if (e?.code && e.code < 500) throw e;
+      return offlineHelp(env, { ...b, known: [] });
+    });
+    if (result.say && b.voice === true && env.SARVAM_API_KEY)
+      result.audio = await speakFollowup(
+        db,
+        env,
+        result.say,
+        b.lang,
+      ).catch(() => undefined);
+    return result;
   }
   if (path === "guest-speech") {
     limit(db, "guest-mic:" + ip, 24, 600000);
@@ -185,12 +208,38 @@ export async function route(db, env, request, path, b) {
     now,
   )[0];
   ensure(row, 401, "Sign in again");
-  if (path === "read") return readPrompt(db, env, row, b);
+  if (path === "read")
+    return readPrompt(db, env, row, b).catch((e) => {
+      if (e?.code && e.code < 500) throw e;
+      return { audio: null, fallback: "device", offline: true };
+    });
   if (path === "speech") return transcribe(db, env, row, b);
   if (path === "assistant") {
     limit(db, "ai" + row.id, 12);
     limit(db, "quota", 150, 86400000);
     return converse();
+  }
+  if (path === "help") {
+    limit(db, "ai" + row.id, 12);
+    limit(db, "quota", 150, 86400000);
+    const saved = row.vault
+      ? await sec.open(row.id, row.vault).catch(() => ({}))
+      : {};
+    const result = await help(env, {
+      ...b,
+      known: Object.keys(saved?.facts || {}),
+    }).catch((e) => {
+      if (e?.code && e.code < 500) throw e;
+      return offlineHelp(env, b);
+    });
+    if (result.say && b.voice === true && env.SARVAM_API_KEY)
+      result.audio = await speakFollowup(
+        db,
+        env,
+        result.say,
+        b.lang,
+      ).catch(() => undefined);
+    return result;
   }
   if (path === "updates") {
     if (!row.vault || row.checked === b.checked) return { changed: false };
@@ -227,10 +276,31 @@ export async function route(db, env, request, path, b) {
       400,
       "Check age, household size and answers",
     );
-    return {
-      ...(await scan(db, sec, row, f, Date.now(), b.member)),
-      extras: reviewed(db),
-    };
+    ensure(
+      typeof b.member !== "string" ||
+        !b.member.startsWith("link:") ||
+        db.run(
+          "SELECT 1 FROM links WHERE requester=? AND target=? AND status='active'",
+          row.id,
+          b.member.slice(5),
+        ).length,
+      403,
+      "Connect this account first",
+    );
+    const saved = await scan(db, sec, row, f, Date.now(), b.member);
+    if (typeof b.member === "string" && b.member.startsWith("link:")) {
+      const target = db.run(
+        "SELECT * FROM accounts WHERE id=?",
+        b.member.slice(5),
+      )[0];
+      if (target && target.id !== row.id)
+        try {
+          await scan(db, sec, target, f, Date.now(), "link:" + row.id);
+        } catch {
+          // The connected account keeps its last saved view.
+        }
+    }
+    return { ...saved, extras: reviewed(db) };
   }
   if (path === "rescan") {
     limit(db, "rescan:" + row.id, 6);
@@ -268,10 +338,82 @@ export async function route(db, env, request, path, b) {
     return { ok: true };
   }
   if (path === "logout" || path === "delete") {
-    db.run("DELETE FROM sessions WHERE account=?", row.id);
+    db.run(
+      path === "delete"
+        ? "DELETE FROM sessions WHERE account=?"
+        : "DELETE FROM sessions WHERE token=?",
+      path === "delete" ? row.id : hash,
+    );
     if (path === "delete")
       db.run("DELETE FROM receipts WHERE account=?", row.id);
+    if (path === "delete")
+      db.run("DELETE FROM links WHERE requester=? OR target=?", row.id, row.id);
     if (path === "delete") db.run("DELETE FROM accounts WHERE id=?", row.id);
+    return { ok: true };
+  }
+  if (path === "resume") return session(db, env, sec, row);
+  if (path === "family/invite") {
+    limit(db, "invite:" + row.id, 8, 3600000);
+    ensure(typeof b.email === "string", 400, "Enter an email");
+    const handle = b.email.trim().toLowerCase();
+    const isEmail = handle.includes("@");
+    ensure(
+      isEmail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(handle) && handle.length <= 254 : /^[\w.-]{3,40}$/.test(handle),
+      400,
+      isEmail ? "Enter a valid email" : "Enter a valid username",
+    );
+    const target = await sec.sign((isEmail ? "email:" : "alias:") + handle);
+    ensure(target !== row.id, 400, "That is your own account");
+    const exists = db.run("SELECT id FROM accounts WHERE id=?", target)[0];
+    const existing = db.run(
+      "SELECT status FROM links WHERE requester=? AND target=?",
+      row.id,
+      target,
+    )[0];
+    if (!existing)
+      db.run("INSERT INTO links VALUES(?,?,?,?,?,?)", row.id, target, "pending", now, b.label ? await sec.seal("links:" + target, String(b.label).slice(0, 80)) : "", "");
+    return {
+      ok: true,
+      connected: !!exists,
+      status: existing?.status || "pending",
+    };
+  }
+  if (path === "family/accept") {
+    ensure(
+      typeof b.id === "string" && /^[\w.:-]{1,200}$/.test(b.id),
+      400,
+      "Missing invitation",
+    );
+    const link = db.run(
+      "SELECT target FROM links WHERE requester=? AND target=? AND status='pending'",
+      b.id,
+      row.id,
+    )[0];
+    ensure(link, 404, "No pending invitation from that account");
+    db.run(
+      "UPDATE links SET status='active',at=?,to_label=? WHERE requester=? AND target=?",
+      now,
+      b.label
+        ? await sec.seal("links:" + b.id, String(b.label).slice(0, 80))
+        : "",
+      b.id,
+      row.id,
+    );
+    return { ok: true };
+  }
+  if (path === "family/remove") {
+    ensure(
+      typeof b.id === "string" && /^[\w.:-]{1,200}$/.test(b.id),
+      400,
+      "Missing account",
+    );
+    db.run(
+      "DELETE FROM links WHERE (requester=? AND target=?) OR (requester=? AND target=?)",
+      row.id,
+      b.id,
+      b.id,
+      row.id,
+    );
     return { ok: true };
   }
   ensure(false, 404);

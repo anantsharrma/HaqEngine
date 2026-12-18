@@ -89,27 +89,66 @@ assert.equal(
 await post("seen", { seen: saved.checked }, 200, token);
 assert.deepEqual((await post("rescan", {}, 200, token)).inbox, saved.inbox);
 await post("save", { facts, member: "__proto__" }, 400, token);
-const family = await post(
-  "save",
-  { facts: { age: "68" }, member: "parent1" },
-  200,
-  token,
-);
-assert.deepEqual(family.facts, facts);
-assert.deepEqual(family.members.parent1.facts, { age: "68" });
-assert.deepEqual(
-  (await post("rescan", {}, 200, token)).members,
-  family.members,
-);
+// Legacy family slots are gone: screening runs for Myself or a connected account only.
+await post("save", { facts, member: "parent1" }, 400, token);
 
 await post("logout", {}, 200, token);
 await post("rescan", {}, 401, token);
 const user = await post("login", account, 200);
 assert.deepEqual(user.profile.facts, facts);
+const resumed = await post("resume", {}, 200, user.token);
+assert.deepEqual(resumed.profile.facts, facts);
+assert.ok(resumed.token);
+
+const partnerProof = randomBytes(32).toString("hex");
+const partnerAlias = "fam_" + partnerProof.slice(0, 12);
+const partner = { alias: partnerAlias, proof: partnerProof };
+const { token: partnerToken } = await post("register", partner, 200);
+const invited = await post(
+  "family/invite",
+  { email: partnerAlias, label: "Main user" },
+  200,
+  user.token,
+);
+assert.equal(invited.status, "pending");
+assert.equal(invited.connected, true);
+const pending = (await post("resume", {}, 200, partnerToken)).family.pending;
+assert.equal(pending.length, 1);
+assert.equal(pending[0].label, "Main user");
+await post("family/accept", { id: pending[0].id, label: partnerAlias }, 200, partnerToken);
+const connected = (await post("resume", {}, 200, user.token)).family.connected;
+assert.equal(connected.length, 1);
+assert.equal(connected[0].label, partnerAlias);
+const onBehalf = await post(
+  "save",
+  { facts: { age: "66" }, member: "link:" + connected[0].id },
+  200,
+  user.token,
+);
+assert.deepEqual(onBehalf.members["link:" + connected[0].id].facts, {
+  age: "66",
+});
+const partnerView = (await post("resume", {}, 200, partnerToken)).profile;
+assert.ok(
+  Object.keys(partnerView.members || {}).some((k) => k.startsWith("link:")),
+);
+await post("family/remove", { id: connected[0].id }, 200, user.token);
+await post(
+  "save",
+  { facts: { age: "66" }, member: "link:" + connected[0].id },
+  403,
+  user.token,
+);
+await post("delete", {}, 200, partnerToken);
 await post("delete", {}, 200, user.token);
 await post("login", account, 401);
 console.log("Worker HTTP contracts and account isolation passed");
 assert.equal((await post("email/status", {}, 200)).enabled, false);
 await post("email/start", { email: "test@example.org" }, 503);
-for (const path of ["read", "speech", "seen"]) await post(path, {}, 401);
+for (const path of ["read", "speech", "help", "seen"]) await post(path, {}, 401);
+await post(
+  "guest-help",
+  { message: "What does this page show?", lang: 0, screen: "schemes" },
+  503,
+);
 await post("source-retry", {}, 403);

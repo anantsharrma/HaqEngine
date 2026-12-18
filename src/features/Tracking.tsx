@@ -41,7 +41,7 @@ export function Tracking({
         if (!user.push && !sub)
           sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: user.key,
+            applicationServerKey: user.vapidPublicKey,
           });
         await api("push", { subscription: user.push ? null : sub }, user.token);
         if (user.push) await sub?.unsubscribe();
@@ -128,7 +128,7 @@ export function Tracking({
             Test notification
           </button>
         )}
-        {user.key && "PushManager" in window ? (
+        {user.vapidPublicKey && "PushManager" in window ? (
           <button disabled={busy} className="chip" onClick={() => run("push")}>
             {user.push ? "Disable push" : "Enable push"}
           </button>

@@ -60,3 +60,19 @@ test("voice requires local recognition and fails closed", () => {
     assert.ok(started);
   } finally { delete globalThis.window; }
 });
+
+import { offlineExtract, offlineHelp, offlineSpeech } from "../worker/services/fallback.js";
+test("provider fallbacks stay deterministic when external APIs fail", () => {
+  const out = offlineExtract(null, { message: "I am 62 years old and a woman", field: "situation", lang: 0 });
+  assert.equal(out.offline, true);
+  assert.equal(out.facts.age, "62");
+  assert.equal(out.facts.woman, "1");
+  assert.ok(out.question && out.questionText === out.question);
+  const numeric = offlineExtract(null, { message: "75000", field: "kcc", lang: 1 });
+  assert.equal(numeric.facts.kcc, "75000");
+  const help = offlineHelp({}, { message: "help", lang: 1 });
+  assert.equal(help.offline, true);
+  assert.ok(help.say.length > 10);
+  const speech = offlineSpeech(1);
+  assert.deepEqual({ transcript: speech.transcript, lang: speech.lang, fallback: speech.fallback }, { transcript: "", lang: "hi-IN", fallback: "browser" });
+});

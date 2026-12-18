@@ -13,8 +13,9 @@ fs.writeFileSync(
   Permissions-Policy: camera=(), geolocation=(), microphone=(self), on-device-speech-recognition=(self), payment=()
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Strict-Transport-Security: max-age=31536000
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
   Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
   X-Robots-Tag: noindex
 /sw.js
   Cache-Control: no-cache

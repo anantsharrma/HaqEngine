@@ -129,11 +129,12 @@ def create_app():
 
     @app.middleware("http")
     async def protect(request, call_next):
+        cap = 1000000 if request.url.path in ("/api/speech", "/api/guest-speech") else 8192
         if request.method == "POST" and (
             not request.headers.get("content-length", "").isascii()
             or not request.headers.get("content-length", "").isdigit()
-            or len(request.headers["content-length"]) > 4
-            or int(request.headers["content-length"]) > 8192
+            or len(request.headers["content-length"]) > len(str(cap))
+            or int(request.headers["content-length"]) > cap
             or "transfer-encoding" in request.headers
             or not request.headers.get("content-type", "").startswith(
                 "application/json"
@@ -171,14 +172,14 @@ def create_app():
                         "select id,topic,note,stamp from notices where status='published' order by id desc limit 20"
                     )
                 ],
-                "key": os.getenv("VAPID_PUBLIC")
+                "vapidPublicKey": os.getenv("VAPID_PUBLIC")
                 if os.getenv("VAPID_PRIVATE") and os.getenv("VAPID_CONTACT")
                 else None,
             }
 
     @app.post("/api/watch")
     def watch(w: Watch):
-        if not news()["key"]:
+        if not news()["vapidPublicKey"]:
             raise HTTPException(503)
         sub = w.subscription
         endpoint = sub.get("endpoint")
@@ -297,6 +298,9 @@ def create_app():
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise HTTPException(503, "No complete summary available") from None
 
+    from parity import include_parity
+
+    include_parity(app)
     app.mount("/", StaticFiles(directory="dist", html=True))
     return app
 

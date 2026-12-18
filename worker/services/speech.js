@@ -2,9 +2,9 @@ import { questionText } from "../../src/services/prompts.ts";
 import { ensure } from "../errors.js";
 import { langs } from "../../src/rules.ts";
 import { limit } from "./security.js";
+import { offlineSpeech } from "./fallback.js";
 
 export async function transcribe(db, env, row, b) {
-  ensure(env.SARVAM_API_KEY, 503, "Cloud voice unavailable");
   ensure(
     Number.isInteger(b.lang) &&
       langs[b.lang] &&
@@ -17,6 +17,7 @@ export async function transcribe(db, env, row, b) {
   );
   limit(db, "speech:" + row.id, 8);
   limit(db, "speech-budget", 250, 86400000);
+  if (!env.SARVAM_API_KEY) return offlineSpeech(b.lang);
   const form = new FormData();
   const data = Uint8Array.from(atob(b.audio), (c) => c.charCodeAt(0));
   form.append(
@@ -27,15 +28,25 @@ export async function transcribe(db, env, row, b) {
   form.append("model", "saaras:v4");
   form.append("mode", "transcribe");
   form.append("language_code", "unknown");
-  const response = await fetch("https://api.sarvam.ai/speech-to-text", {
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(20000),
-    headers: { "api-subscription-key": env.SARVAM_API_KEY },
-    body: form,
-  });
-  ensure(response.ok, 503, "Could not transcribe. Try a shorter message.");
-  const { transcript, language_code } = await response.json();
+  let response;
+  try {
+    response = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(20000),
+      headers: { "api-subscription-key": env.SARVAM_API_KEY },
+      body: form,
+    });
+  } catch {
+    return offlineSpeech(b.lang);
+  }
+  if (!response.ok) return offlineSpeech(b.lang);
+  let transcript, language_code;
+  try {
+    ({ transcript, language_code } = await response.json());
+  } catch {
+    return offlineSpeech(b.lang);
+  }
   ensure(
     typeof transcript === "string" && transcript.trim(),
     422,

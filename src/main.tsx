@@ -3,6 +3,8 @@ import { people, notices } from "./services/family";
 import { SourceCheck } from "./features/SchemeCheck";
 import { resolved } from "./services/catalog";
 import { Narrator, silence } from "./features/Narrator";
+import { clearSession, TOKEN_KEY } from "./features/Account";
+import { Help } from "./features/Help";
 import { CloudMic } from "./features/CloudMic";
 import { Schemes } from "./features/Schemes";
 import {
@@ -39,6 +41,8 @@ import {
   RotateCcw,
   ExternalLink,
   ChevronRight,
+  Users,
+  UserPlus,
 } from "lucide-react";
 import {
   assess,
@@ -301,6 +305,20 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
               </summary>
               <div>
                 <strong>{user?.alias || t("Guest|अतिथि|पाहुणे|મહેમાન")}</strong>
+                {user?.token && (
+                  <FamilyPanel
+                    user={user}
+                    update={update}
+                    t={t}
+                    onRefresh={async () => {
+                      try {
+                        update(await api("resume", {}, user.token));
+                      } catch {
+                        /* keep the current view if the refresh fails */
+                      }
+                    }}
+                  />
+                )}
                 <button
                   onClick={() => {
                     if (
@@ -366,6 +384,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                       } catch {
                         /* Sign out locally even if the session was already gone. */
                       } finally {
+                        clearSession();
                         location.replace("/");
                       }
                     }}
@@ -416,8 +435,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                   F(
                     (slot === "self"
                       ? user.profile
-                      : user.profile?.members?.[slot]
-                    )?.facts || {},
+                      : user.profile?.members?.[slot])?.facts || {},
                   );
                   S("");
                   D(null);
@@ -430,18 +448,23 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                   go(0);
                 }}
               >
-                {Object.entries(people).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {t(label)}
+                <option value="self">{t(people.self)}</option>
+                {(user.family?.connected || []).map((c: any) => (
+                  <option key={c.id} value={"link:" + c.id}>
+                    {c.label || c.id}
                   </option>
                 ))}
               </select>
             </label>
             {member !== "self" && (
               <small>
-                {t(
-                  "Answer as this person with their permission. Saved answers are visible in this account.|उनकी अनुमति से उनकी ओर से उत्तर दें।|त्यांच्या संमतीने उत्तरे द्या.|તેમની સંમતિથી જવાબ આપો.",
-                )}
+                {member.startsWith("link:")
+                  ? t(
+                      "Screening on behalf of a connected family account.|जुड़े परिवार खाते की ओर से जाँच।|जोडलेल्या कुटुंब खात्याच्यावतीने तपासणी.|જોડાયેલ કુટુંબ ખાતા વતી તપાસ.",
+                    )
+                  : t(
+                      "Answer as this person with their permission. Saved answers are visible in this account.|उनकी अनुमति से उनकी ओर से उत्तर दें।|त्यांच्या संमतीने उत्तरे द्या.|તેમની સંમતિથી જવાબ આપો.",
+                    )}
               </small>
             )}
           </div>
@@ -838,13 +861,141 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
           )}
         </footer>
       </main>
+      {worker && (
+        <Help
+          tab={tab}
+          token={user?.token || ""}
+          ai={!!user?.ai}
+          l={l}
+          go={go}
+        />
+      )}
     </>
   );
 }
 document.documentElement.lang = langs[Number(localStorage.lang) || 0];
+const t_startup = translate(Number(localStorage.lang) || 0);
+function FamilyPanel({
+  user,
+  update,
+  t,
+  onRefresh,
+}: {
+  user: any;
+  update: (x: any) => void;
+  t: (s: string) => string;
+  onRefresh: () => Promise<void>;
+}) {
+  const [email, E] = state("");
+  const [note, N] = state("");
+  const [busy, B] = state(false);
+  const pending = user.family?.pending || [];
+  const connected = user.family?.connected || [];
+  const act = async (path: string, body: any) => {
+    B(true);
+    N("");
+    try {
+      await api(path, body, user.token);
+      E("");
+      await onRefresh();
+    } catch (e) {
+      N((e as Error).message);
+    } finally {
+      B(false);
+    }
+  };
+  return (
+    <details className="familyPanel">
+      <summary>
+        <Users size={16} />
+        {t("Family|परिवार|कुटुंब|પરિવાર")}
+        {pending.length > 0 && <span className="count">{pending.length}</span>}
+      </summary>
+      {note && (
+        <p role="alert" className="familyNote">
+          {note}
+        </p>
+      )}
+      {pending.map((p: any) => (
+        <div key={p.id} className="familyRow">
+          <span>{p.label || p.id}</span>
+          <button
+            className="chip"
+            disabled={busy}
+            onClick={() => act("family/accept", { id: p.id, label: user.alias || "" })}
+          >
+            {t("Connect|जोड़ें|जोडा|જોડો")}
+          </button>
+        </div>
+      ))}
+      {connected.map((c: any) => (
+        <div key={c.id} className="familyRow">
+          <span>{c.label || c.id}</span>
+          <button
+            className="chip"
+            disabled={busy}
+            onClick={() => {
+              if (confirm(t("Remove this connection?|कनेक्शन हटाएँ?|जोडणी काढायची?|જોડાણ દૂર કરવું છે?")))
+                act("family/remove", { id: c.id });
+            }}
+          >
+            {t("Remove|हटाएँ|काढा|દૂર કરો")}
+          </button>
+        </div>
+      ))}
+      <form
+        className="familyInvite"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (email.trim())
+            act("family/invite", { email, label: user.alias || "" });
+        }}
+      >
+        <input
+          type="text"
+          required
+          value={email}
+          placeholder={t(
+            "their email or username|उनका ईमेल या उपयोगकर्ता नाम|त्यांचा ईमेल किंवा वापरकर्तानाव|તેમનો ઈમેલ અથવા વપરાશકર્તાનામ",
+          )}
+          onChange={(e) => E(e.target.value)}
+        />
+        <button className="chip" disabled={busy}>
+          <UserPlus size={14} />
+          {t("Invite|आमंत्रित करें|आमंत्रित करा|આમંત્રણ")}
+        </button>
+      </form>
+    </details>
+  );
+}
 function Start() {
   const [user, update] = state<any>(null);
+  const [ready, setReady] = state(!worker);
+  React.useEffect(() => {
+    if (!worker) return;
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (!saved) {
+      setReady(true);
+      return;
+    }
+    let alive = true;
+    api("resume", {}, saved)
+      .then((session) => {
+        if (alive) update({ ...session, token: saved });
+      })
+      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .finally(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
   if (worker && location.hash === "#staff") return <Staff />;
+  if (worker && !ready)
+    return (
+      <main className="wrap workspace" aria-busy="true">
+        <p>{t_startup("Checking your sign-in…|साइन-इन जाँच रहे हैं…|साइन-इन तपासत आहे…|સાઇન-ઇન તપાસી રહ્યા છીએ…")}</p>
+      </main>
+    );
   if (worker && !user) return <Account onLogin={update} />;
   return <App user={user} update={update} />;
 }
