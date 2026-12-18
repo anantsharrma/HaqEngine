@@ -29,7 +29,7 @@ export function Interview({
   stage,
   save,
   user,
-  l,
+  l: interfaceLang,
   skip,
   K,
   go,
@@ -46,6 +46,9 @@ export function Interview({
   user: any;
   l: number;
 }) {
+  const [voiceLang, setVoiceLang] = useState<number>();
+  React.useEffect(() => setVoiceLang(undefined), [interfaceLang]);
+  const l = voiceLang ?? interfaceLang;
   const f = pending ?? confirmed;
   const t = translate(l),
     [s, S] = useState(""),
@@ -137,7 +140,7 @@ export function Interview({
     S("");
     M("");
   }
-  async function review(raw = s) {
+  async function review(raw = s, responseLang = l) {
     if (!key || busy || !raw.trim()) return;
     M("");
     B(true);
@@ -158,7 +161,7 @@ export function Interview({
           user.token ? "assistant" : "guest-assistant",
           {
             message: raw,
-            lang: l,
+            lang: responseLang,
             field: key,
             topics: needed,
             focus: f._focus,
@@ -184,7 +187,7 @@ export function Interview({
           gaps: data.uncovered,
           ask: data.question,
           topic: data.nextTopic,
-          lang: l,
+          lang: responseLang,
           audio: data.audio?.audio,
           clarify,
           outside,
@@ -392,7 +395,7 @@ export function Interview({
                   }}
                 />
                 <CloudMic
-                  key={l}
+                  key={interfaceLang}
                   field={key}
                   audioData={audio}
                   custom={!!dynamic}
@@ -403,9 +406,15 @@ export function Interview({
                   l={l}
                   token={user.token}
                   disabled={busy}
-                  reply={(v) => {
+                  reply={(v, detected) => {
+                    const lang =
+                      typeof detected === "number" &&
+                      [0, 1, 2, 3].includes(detected)
+                        ? detected
+                        : l;
                     S(v);
-                    void review(v);
+                    setVoiceLang(lang);
+                    void review(v, lang);
                   }}
                 />
                 <button

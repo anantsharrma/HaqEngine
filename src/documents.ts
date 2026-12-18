@@ -13,17 +13,26 @@ export async function extract(file: File) {
     const d = await task.promise;
     try {
       if (d.numPages > 5) throw Error("5 pages");
-      const p = await d.getPage(1);
-      const text = (await p.getTextContent()).items
-        .map((i) => ("str" in i ? i.str : ""))
-        .join(" ");
-      if (text.trim().length > 16) return text;
-      input = document.createElement("canvas");
-      const viewport = p.getViewport({ scale: 1.6 });
-      if (viewport.width * viewport.height > 8000000) throw Error();
-      input.width = viewport.width;
-      input.height = viewport.height;
-      await p.render({ canvas: input, viewport }).promise;
+      const pages: string[] = [];
+      for (let number = 1; number <= d.numPages; number++) {
+        const p = await d.getPage(number);
+        const text = (await p.getTextContent()).items
+          .map((i) => ("str" in i ? i.str : ""))
+          .join(" ");
+        if (text.trim().length > 16) {
+          pages.push(text);
+          continue;
+        }
+        input = document.createElement("canvas");
+        const viewport = p.getViewport({ scale: 1.6 });
+        if (viewport.width * viewport.height > 8000000) throw Error();
+        input.width = viewport.width;
+        input.height = viewport.height;
+        await p.render({ canvas: input, viewport }).promise;
+        pages.push(await recognize(input));
+        input.width = input.height = 0;
+      }
+      return pages.join("\f");
     } finally {
       await task.destroy();
     }
@@ -34,6 +43,9 @@ export async function extract(file: File) {
     bmp.close();
     if (pixels > 16000000) throw Error();
   }
+  return recognize(input);
+}
+async function recognize(input: File | HTMLCanvasElement) {
   const { createWorker } = await import("tesseract.js");
   const root = location.origin + "/ocr";
   const worker = await createWorker(["eng", "hin"], 1, {

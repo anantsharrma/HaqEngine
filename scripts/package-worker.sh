@@ -8,6 +8,7 @@ cp -r dist candidate/
 node --input-type=module <<'JS'
 import fs from "node:fs";
 const config=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));
+delete config.build;
 config.main="index.js";
 config.no_bundle=true;
 config.vars={RELEASE_SHA:process.env.GITHUB_SHA};

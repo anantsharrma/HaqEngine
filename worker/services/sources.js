@@ -53,6 +53,28 @@ function watch(db, url, owner) {
     db.run("INSERT OR IGNORE INTO watch(url,owner) VALUES(?,?)", url, owner);
 }
 function seed(db) {
+  // Supplement inaccessible portals with independently monitored government publications.
+  // Each URL retains its own timestamp, fingerprint and failure status.
+  watch(
+    db,
+    "https://www.pib.gov.in/FactsheetDetails.aspx?Id=150832&lang=3&reg=48",
+    builtins[2].url,
+  );
+  watch(
+    db,
+    "https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=48&relid=288677",
+    builtins[3].url,
+  );
+  watch(
+    db,
+    "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2259251&lang=1&reg=1",
+    builtins[4].url,
+  );
+  watch(
+    db,
+    "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2303702&lang=2&reg=48",
+    builtins[5].url,
+  );
   watch(
     db,
     "https://www.pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines%28English%29.pdf",

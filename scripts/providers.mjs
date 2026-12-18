@@ -45,6 +45,14 @@ async function coverage() {
     "candidates",
   );
 }
+await probe("Email configuration", async () => {
+  const res = await request(
+    base + "/api/email/status",
+    { "Content-Type": "application/json" },
+    "{}",
+  );
+  if (res.enabled !== true) throw Error("Email unavailable");
+});
 await probe("Coverage endpoint", coverage);
 for (const [lang, code] of ["en-IN", "hi-IN", "mr-IN", "gu-IN"].entries()) {
   await probe("Sarvam " + code, async () => {

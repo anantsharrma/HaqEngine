@@ -81,6 +81,11 @@ export const requirements: Evidence[][] = [
 ];
 export const description = (key: Evidence) => checks[key][0];
 export function checkEvidence(key: Evidence, text: string) {
+  if (text.includes("\f"))
+    return text.split("\f").some((page) => checkPage(key, page));
+  return checkPage(key, text);
+}
+function checkPage(key: Evidence, text: string) {
   const normalized = text
     .slice(0, 100000)
     .normalize("NFKC")
@@ -95,10 +100,16 @@ export function checkEvidence(key: Evidence, text: string) {
 
 // Only labelled expiry dates, in day-first or ISO format. Ambiguous OCR stays manual.
 export function expiry(text: string, today = new Date()) {
-  const m = text.match(
-    /(?:valid (?:up ?to|until|till|through)|expir(?:y|ation)(?: date)?|expires(?: on)?)\s*[:.-]?\s*(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})\b/i,
-  );
-  if (!m) return;
+  const dates = [
+    ...text.matchAll(
+      /(?:valid (?:up ?to|until|till|through)|expir(?:y|ation)(?: date)?|expires(?: on)?)\s*[:.-]?\s*(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})\b/gi,
+    ),
+  ].map((m) => parseDate(m, today));
+  if (dates.includes("expired")) return "expired";
+  if (dates.includes("unclear")) return "unclear";
+  return dates[0];
+}
+function parseDate(m: RegExpMatchArray, today: Date) {
   const [, a, b, c] = m;
   const [d, y] = a.length === 4 ? [c, a] : [a, c];
   if (y.length !== 4 || d.length > 2) return "unclear";

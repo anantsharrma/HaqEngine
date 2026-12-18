@@ -12,7 +12,7 @@ type Props = {
   ai: boolean;
   l: number;
   token: string;
-  reply: (s: string) => void;
+  reply: (s: string, lang?: number) => void;
   onStart: () => void;
   disabled: boolean;
 };
@@ -193,7 +193,7 @@ function Session({
             token,
           );
           if (live.current) {
-            reply(result.transcript);
+            reply(result.transcript, result.lang);
             setNote("");
             tries.current = 0;
             set("idle");

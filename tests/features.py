@@ -146,7 +146,7 @@ with sync_playwright() as playwright:
         if path == "email/verify":
             return route.fulfill(json=EMAIL_PROFILE)
         if path in ("speech", "guest-speech"):
-            return route.fulfill(json={"transcript": "I am 40, male, with a bank account"})
+            return route.fulfill(json={"transcript": "I am 40, male, with a bank account", "lang": 1})
         if path == "assistant":
             return route.fulfill(
                 json={
@@ -376,12 +376,13 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Start speaking", exact=True).click()
     expect(page.locator(".voiceRoom p[role=status]")).to_contain_text("Listening")
     page.get_by_role("button", name="Send answer", exact=True).click()
-    expect(page.locator(".voiceRoom h2")).to_contain_text("bank")
+    expect(page.locator(".voiceRoom h2")).to_contain_text("बैंक")
     speech = [b for p, b in calls if p in ("guest-speech", "speech")]
     assert speech and speech[-1].get("audio") and speech[-1].get("mime"), speech
     ask = [b for p, b in calls if p in ("assistant", "guest-assistant")][-1]
     assert ask.get("field") == "situation" and ask.get("message"), ask
-    page.get_by_role("button", name="End voice mode", exact=True).click()
+    assert ask["lang"] == 1
+    page.get_by_role("button", name="बंद करें", exact=True).click()
     expect(page.locator(".voiceRoom")).to_have_count(0)
     context.close()
 

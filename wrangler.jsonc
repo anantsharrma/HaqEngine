@@ -1,6 +1,7 @@
 {
   "name":"haqengine",
   "main":"worker/index.js",
+  "build":{"command":"node scripts/require-release.mjs"},
   "compatibility_date":"2026-06-01",
   "assets":{"directory":"./dist","binding":"ASSETS","run_worker_first":["/api/*","/admin","/admin.html","/review.js"]},
   "durable_objects":{"bindings":[{"name":"STORE","class_name":"Registry"}]},

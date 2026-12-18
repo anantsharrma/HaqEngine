@@ -71,7 +71,7 @@ export function Documents({
       <h2>{t("Check your documents|दस्तावेज़ जाँचें|कागदपत्रे तपासा|દસ્તાવેજ તપાસો")}</h2>
       <p>
         {t(
-          "Local check only · PDF, JPEG or PNG up to 8 MB. We look for text on page one. This cannot verify authenticity, signatures or official acceptance. Confirm requirements with the issuer.|जाँच इसी डिवाइस पर, केवल पहले पृष्ठ की है। यह आधिकारिक सत्यापन नहीं है।|तपासणी उपकरणावर पहिल्या पानाची होते. हे अधिकृत सत्यापन नाही.|પહેલા પાનાની સ્થાનિક તપાસ. આ સત્તાવાર ચકાસણી નથી.",
+          "Local check only · PDF, JPEG or PNG up to 8 MB. All pages checked, up to five per PDF. This cannot verify authenticity, signatures or official acceptance. Confirm requirements with the issuer.|जाँच इसी डिवाइस पर, पाँच पृष्ठों तक है। यह आधिकारिक सत्यापन नहीं है।|तपासणी उपकरणावर पाच पानांपर्यंत होते. हे अधिकृत सत्यापन नाही.|પાંચ પાનાં સુધીની સ્થાનિક તપાસ. આ સત્તાવાર ચકાસણી નથી.",
         )}
       </p>
       {matches.map((m) => (

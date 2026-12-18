@@ -26,7 +26,7 @@ export async function transcribe(db, env, row, b) {
   );
   form.append("model", "saaras:v4");
   form.append("mode", "transcribe");
-  form.append("language_code", langs[b.lang]);
+  form.append("language_code", "unknown");
   const response = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",
     redirect: "manual",
@@ -35,13 +35,16 @@ export async function transcribe(db, env, row, b) {
     body: form,
   });
   ensure(response.ok, 503, "Could not transcribe. Try a shorter message.");
-  const { transcript } = await response.json();
+  const { transcript, language_code } = await response.json();
   ensure(
     typeof transcript === "string" && transcript.trim(),
     422,
     "We could not hear that clearly. Please say it again.",
   );
-  return { transcript: transcript.trim().slice(0, 500) };
+  const detected = langs.indexOf(language_code);
+  const lang =
+    detected >= 0 && !/^[\p{N}\p{P}\s]+$/u.test(transcript) ? detected : b.lang;
+  return { transcript: transcript.trim().slice(0, 500), lang };
 }
 
 // Synthesize a public prompt only. Never forward arbitrary text or confirmed values.

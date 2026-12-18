@@ -306,7 +306,10 @@ test("Sarvam supports all four languages, authenticated audio only", async (t) =
     assert.equal(o.body.get("file").type, "audio/webm");
     assert(!o.body.has("facts"));
     locales.push(o.body.get("language_code"));
-    return Response.json({ transcript: "मैं ६५ साल का हूँ" });
+    return Response.json({
+      transcript: "मैं ६५ साल का हूँ",
+      language_code: "hi-IN",
+    });
   });
   for (let lang = 0; lang < 4; lang++)
     assert.equal(
@@ -314,7 +317,11 @@ test("Sarvam supports all four languages, authenticated audio only", async (t) =
         .transcript,
       "मैं ६५ साल का हूँ",
     );
-  assert.deepEqual(locales, ["en-IN", "hi-IN", "mr-IN", "gu-IN"]);
+  assert.deepEqual(locales, Array(4).fill("unknown"));
+  assert.equal(
+    (await req("speech", { audio, lang: 0, mime: "audio/webm" }, token)).lang,
+    1,
+  );
 });
 test("empty transcript asks to repeat and long transcripts are truncated", async (t) => {
   const { env, req } = demo();
@@ -797,6 +804,12 @@ test("source verification uses known owners and flags pending amendments even on
   db.run(
     "INSERT INTO watch(url,owner,checked,changed) VALUES(?,?,?,1)",
     url,
+    url,
+    Date.now(),
+  );
+  db.run(
+    "INSERT INTO watch(url,owner,checked) VALUES(?,?,?)",
+    "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2303702&lang=2&reg=48",
     url,
     Date.now(),
   );

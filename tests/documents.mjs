@@ -11,3 +11,19 @@ test("each built-in scheme has evidence checks; mismatched documents stay unconf
   assert(checkEvidence("accident", "PMSBY enrolment and consent form"));
   assert(!checkEvidence("life", "PMSBY enrolment and consent form"));
 });
+test("separate pages cannot manufacture a bank record", async () => {
+  assert(
+    !checkEvidence(
+      "bank",
+      "bank material and other unrelated text\faccount reference",
+    ),
+  );
+  assert(
+    checkEvidence("bank", "cover page\fbank statement with account reference"),
+  );
+  const { expiry } = await import("../src/services/evidence.ts");
+  assert.equal(
+    expiry("Valid till 01/01/2030\fExpiry 12/01/2020", new Date(2026, 0, 1)),
+    "expired",
+  );
+});
