@@ -59,7 +59,11 @@ test("every component renders without throwing", async () => {
 
     const noop = () => {};
     const match = [
-      { i: 0, url: "https://www.pmjdy.gov.in/scheme", title: "PM Ujjwala Yojana" },
+      {
+        i: 0,
+        url: "https://www.pmjdy.gov.in/scheme",
+        title: "PM Ujjwala Yojana",
+      },
     ];
     const user = {
       guest: true,
@@ -72,7 +76,11 @@ test("every component renders without throwing", async () => {
 
     const cases = [
       ["Account", h(Account, { onLogin: noop }), "Welcome back"],
-      ["EmailSignIn", h(EmailSignIn, { l: 0, onLogin: noop, back: noop }), "Email sign-in"],
+      [
+        "EmailSignIn",
+        h(EmailSignIn, { l: 0, onLogin: noop, back: noop }),
+        "Email sign-in",
+      ],
       [
         "Interview",
         h(Interview, {
@@ -158,7 +166,9 @@ test("every component renders without throwing", async () => {
     const child = h("span", null, "healthy child");
     const okBoundary = new ErrorBoundary({ children: child });
     okBoundary.props = { children: child };
-    assert.ok(renderToStaticMarkup(okBoundary.render()).includes("healthy child"));
+    assert.ok(
+      renderToStaticMarkup(okBoundary.render()).includes("healthy child"),
+    );
 
     const crashed = new ErrorBoundary({ children: child });
     crashed.props = { children: child };
@@ -193,9 +203,9 @@ test("every component renders without throwing", async () => {
     assert.ok(String(requests[0].url).endsWith("/api/client-error"));
     const body = JSON.parse(requests[0].init.body);
     assert.equal(body.kind, "render-crash");
-    assert.equal(body.message, "render-probe");
-    assert.ok(body.stack.includes("BrokenComponent"));
-    assert.ok(body.stack.length <= 1000);
+    assert.equal(body.message, "render-crash / Error");
+    assert.ok(!JSON.stringify(body).includes("BrokenComponent"));
+    assert.ok(!body.stack && !body.url);
   } finally {
     await server.close();
   }

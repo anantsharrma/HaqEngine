@@ -8,6 +8,11 @@ const national = "https://www.myscheme.gov.in/search";
 const sitemap = "https://www.myscheme.gov.in/sitemap.xml";
 const official = new Set([
   "www.myscheme.gov.in",
+  "www.pmsuryaghar.gov.in",
+  "pmsuryaghar.gov.in",
+  "www.pib.gov.in",
+  "socialjustice.gov.in",
+  "tribal.nic.in",
   "socialjusticehry.gov.in",
   "cdnbbsr.s3waas.gov.in",
   "www.pmuy.gov.in",
@@ -46,6 +51,21 @@ function watch(db, url, owner) {
 function seed(db) {
   for (const row of builtins) watch(db, row.url, row.url);
   for (const url of [directory, national, sitemap]) watch(db, url, "directory");
+  watch(
+    db,
+    "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2290402&lang=2&reg=48",
+    builtins[7].url,
+  );
+  watch(
+    db,
+    "https://tribal.nic.in/downloads/guidelines/post-matric/Post-matric-guidelines-15032023.pdf",
+    builtins[9].url,
+  );
+  watch(
+    db,
+    "https://socialjustice.gov.in/writereaddata/UploadFile/Post%20Matric%20-ssed.pdf",
+    builtins[8].url,
+  );
   sources.forEach((url, i) => watch(db, url, portals[i ? 1 : 0]));
   watch(db, "https://www.pmuy.gov.in/faq.html", portals[0]);
   watch(db, "https://financialservices.gov.in/pmsby", builtins[2].url);
@@ -85,21 +105,32 @@ export function candidateSearch(db, phrases) {
     .filter((w) => w.length > 3)
     .slice(0, 8);
   if (!words.length) return [];
-  const approved = new Set(
-    db.run("SELECT url FROM candidates WHERE rules IS NOT NULL").map((r) => r.url),
+  const terms = [...new Set(words)].filter(
+    (w) =>
+      ![
+        "need",
+        "help",
+        "scheme",
+        "support",
+        "with",
+        "from",
+        "want",
+        "have",
+        "looking",
+      ].includes(w),
   );
-  const out = [];
-  for (const row of db.run(
-    "SELECT url,title FROM candidates ORDER BY url LIMIT 400",
-  )) {
-    if (approved.has(row.url)) continue;
-    const hay = (row.title + " " + row.url).toLowerCase();
-    if (words.some((w) => hay.includes(w))) {
-      out.push({ title: row.title, url: row.url });
-      if (out.length >= 6) break;
-    }
-  }
-  return out;
+  if (!terms.length) return [];
+  const score = terms
+    .map(
+      () => "CASE WHEN instr(lower(title || ' ' || url),?)>0 THEN 1 ELSE 0 END",
+    )
+    .join("+");
+  return db.run(
+    "SELECT url,title FROM (SELECT url,title," +
+      score +
+      " AS relevance FROM candidates WHERE rules IS NULL) WHERE relevance>0 ORDER BY relevance DESC,url LIMIT 6",
+    ...terms,
+  );
 }
 async function download(url) {
   const signal = AbortSignal.timeout(10000);
@@ -326,4 +357,45 @@ export async function recoverSource(db, env, request) {
   } catch {
     ensure(false, 422, "Source content could not be verified");
   }
+}
+
+// Accept only existing, reviewed catalogue owners. No profile or answers leave this service.
+export async function verifyOwner(db, owner, now = Date.now()) {
+  ensure(
+    typeof owner === "string" &&
+      (builtins.some((x) => x.url === owner) ||
+        db.run(
+          "SELECT 1 FROM candidates WHERE url=? AND rules IS NOT NULL",
+          owner,
+        ).length),
+  );
+  seed(db);
+  const rows = db.run(
+    "SELECT * FROM watch WHERE owner=? ORDER BY (url=owner) DESC,checked",
+    owner,
+  );
+  const result = [];
+  for (const row of rows
+    .filter((r) => !r.checked || now - r.checked > 900000 || r.failed)
+    .slice(0, 3)) {
+    if (row.failed && row.due > now) continue;
+    try {
+      record(db, row, await inspect(db, row), now);
+    } catch {
+      record(db, row, null, now);
+    }
+  }
+  for (const { url, checked, failed, changed } of db.run(
+    "SELECT url,checked,failed,changed FROM watch WHERE owner=?",
+    owner,
+  ))
+    result.push({ url, checked, failed, changed });
+  return {
+    sources: result,
+    clear:
+      result.length > 0 &&
+      result.every(
+        (r) => r.checked && !r.failed && !r.changed && now - r.checked <= cycle,
+      ),
+  };
 }

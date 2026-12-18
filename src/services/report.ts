@@ -2,30 +2,40 @@ const seen = new Set<string>();
 let sent = 0;
 let installed = false;
 
-function clip(value: unknown, max: number) {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-
+// Never transmit arbitrary exception text, stack frames, URLs or form values.
 export function reportClientError(input: unknown, kind = "error") {
   if (typeof window === "undefined" || sent >= 5) return;
-  const error = input instanceof Error ? input : null;
-  const object = input && typeof input === "object" ? (input as any) : {};
-  const message = clip(
-    typeof input === "string"
-      ? input
-      : error?.message || object.message || "Unknown error",
-    300,
-  );
-  if (!message || seen.has(message)) return;
+  const event = [
+    "window-error",
+    "unhandled-rejection",
+    "render-crash",
+  ].includes(kind)
+    ? kind
+    : "error";
+  const name =
+    input instanceof Error &&
+    ["TypeError", "RangeError", "ReferenceError", "SyntaxError"].includes(
+      input.name,
+    )
+      ? input.name
+      : "Error";
+  const message = event + " / " + name;
+  if (seen.has(message)) return;
   seen.add(message);
   sent++;
+  const page =
+    window.location?.hash === "#alerts"
+      ? "/#alerts"
+      : window.location?.hash === "#staff"
+        ? "/#staff"
+        : "/";
+  const ref = (input as { reference?: string })?.reference;
   const body = {
-    kind,
+    kind: event,
     message,
-    source: clip(error?.name || object.source, 120),
-    stack: clip(error?.stack || object.stack, 1000),
-    page: clip(window.location.pathname + window.location.hash, 200),
-    url: clip(window.location.href.split("?")[0].split("#")[0], 200),
+    page,
+    reference:
+      typeof ref === "string" && /^[A-Z0-9]{6}$/.test(ref) ? ref : undefined,
   };
   try {
     fetch("/api/client-error", {

@@ -99,7 +99,7 @@ function Session({
     if (paused.current) return;
     const audio = player.current!;
     set("speaking");
-    if (custom && !audioData) {
+    if (custom && !audioData && field === "situation") {
       set("idle");
       return;
     }
@@ -141,6 +141,7 @@ function Session({
     }
   }
   async function record() {
+    if (!live.current) return;
     if (active.current) {
       if (active.current.state === "recording") active.current.stop();
       return;
@@ -198,6 +199,16 @@ function Session({
             set("idle");
           }
         } catch (e) {
+          if (!live.current || paused.current) return;
+          if ((e as { code?: number })?.code === 429) {
+            setNote(
+              t(
+                "Voice limit reached. Type your answer or try later.|सीमा पूरी हुई। उत्तर लिखें।|मर्यादा संपली. उत्तर लिहा.|મર્યાદા પૂરી. જવાબ લખો.",
+              ),
+            );
+            set("idle");
+            return;
+          }
           const unheard = (e as { code?: number })?.code === 422;
           setNote(
             unheard

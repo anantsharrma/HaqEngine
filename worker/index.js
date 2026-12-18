@@ -65,7 +65,7 @@ export class Registry extends DurableObject {
       );
     } catch (e) {
       if (!(e instanceof Problem)) {
-        console.error("worker-error", e?.stack || e?.message || e);
+        console.error("worker-error", "Unexpected failure");
         const report = crashReport({
           kind: "server",
           message: e?.message || String(e),
@@ -83,7 +83,17 @@ export class Registry extends DurableObject {
 const registry = (env) => env.STORE.get(env.STORE.idFromName("haq-demo-v1"));
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(registry(env).runScan());
+    ctx.waitUntil(
+      registry(env)
+        .runScan()
+        .catch(async () => {
+          await alertEdgeCrash(
+            env,
+            crashReport({ kind: "scheduler", message: "scan" }),
+          ).catch(() => false);
+          throw Error("Scheduled scan failed");
+        }),
+    );
   },
   async fetch(req, env, ctx) {
     try {
@@ -97,14 +107,14 @@ export default {
           req.headers.get("Origin") !== url.origin
         )
           return reply({}, 403);
-        return registry(env).fetch(req);
+        return await registry(env).fetch(req);
       }
       if (["/admin", "/admin.html", "/review.js"].includes(url.pathname))
         return new Response("Unavailable", { status: 404 });
-      return env.ASSETS.fetch(req);
+      return await env.ASSETS.fetch(req);
     } catch (e) {
       if (!(e instanceof Problem)) {
-        console.error("edge-error", e?.stack || e?.message || e);
+        console.error("edge-error", "Unexpected failure");
         const report = crashReport({
           kind: "edge",
           message: e?.message || String(e),

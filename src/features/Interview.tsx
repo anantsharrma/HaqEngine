@@ -1,3 +1,5 @@
+import { profileValue } from "../services/profile";
+import { ProfileFields } from "./ProfileFields";
 import { Narrator, silence } from "./Narrator";
 import { questionText } from "../services/prompts";
 import { CloudMic } from "./CloudMic";
@@ -50,7 +52,19 @@ export function Interview({
     [msg, M] = useState(""),
     [local, setLocal] = useState(false),
     [busy, B] = useState(false);
-  const { needed, complete, matches, manual } = assessment(f, user.extras);
+  const {
+    needed: all,
+    complete: ready,
+    matches,
+    suggestions,
+    manual,
+  } = assessment(f, user.extras);
+  const needed = all.filter((k) =>
+    ["age", "woman", "bank", "informal", "postMatric", "solar", "lpg"].includes(
+      k,
+    ),
+  );
+  const complete = ready && (!pending || !needed.length);
   const [suggested, suggest] = useState("");
   const [guided, guide] = useState(false);
   const askedRef = useRef<string[]>([]);
@@ -59,13 +73,16 @@ export function Interview({
   );
   const opening =
     !!chat.clarify || !!chat.outside || (!guided && !Object.keys(f).length);
-  const keys = [...Object.keys(f).filter((k) => k !== "_focus"), ...needed];
+  const keys = [...Object.keys(f).filter((k) => !k.startsWith("_")), ...needed];
   const remaining = needed.filter((k) => !skip.includes(k));
-  const key = opening
-    ? "situation"
-    : remaining.includes(suggested)
-      ? suggested
-      : remaining[0];
+  const key =
+    complete && !pending
+      ? undefined
+      : opening
+        ? "situation"
+        : remaining.includes(suggested)
+          ? suggested
+          : remaining[0];
   const label = (k: string) => t(questions[k as keyof typeof questions]);
   const dynamic =
     chat.lang === l &&
@@ -101,15 +118,18 @@ export function Interview({
     conversation: Conversation = { needs: chat.needs, gaps: chat.gaps },
     broad = false,
   ) {
-    const next = { ...f, ...data };
+    const next: Facts = { ...f, ...data, _discovery: "1" };
     if (broad) delete next._focus;
+    if (key && !opening)
+      askedRef.current = [...new Set([...askedRef.current, key])];
     if (next.children && next.family && +next.children >= +next.family) {
       M(t("Check dependent count|आश्रितों की संख्या जाँचें|संख्या तपासा|સંખ્યા તપાસો"));
       return;
     }
+
     history((prev) => [
       ...prev.slice(-3),
-      { question: title, reply: raw || value(key, data[key]) },
+      { question: title, reply: raw || (key ? value(key, data[key]) : "") },
     ]);
     setChat(conversation);
     stage(next);
@@ -142,7 +162,7 @@ export function Interview({
             field: key,
             topics: needed,
             focus: f._focus,
-            known: Object.keys(f),
+            known: Object.keys(f).filter((k) => !k.startsWith("_")),
             previousQuestion: title,
             context: chat.needs,
             asked: askedRef.current,
@@ -170,7 +190,7 @@ export function Interview({
           outside,
         };
         suggest(data.nextTopic || "");
-        if (data.nextTopic) askedRef.current = [...askedRef.current, data.nextTopic];
+
         if (data.search?.length)
           chatNext = { ...chatNext, search: data.search };
         if (clarify || outside) {
@@ -179,14 +199,34 @@ export function Interview({
         }
         if (!Object.keys(found).length) guide(true);
       } else found = basic();
-    } catch {
+    } catch (e) {
+      if ((e as { code?: number })?.code === 400) {
+        S(raw);
+        M(
+          t(
+            "Remove IDs, contact details and links before sending.|आईडी और संपर्क विवरण हटाएँ।|ओळख व संपर्क माहिती काढा.|ઓળખ અને સંપર્ક વિગતો દૂર કરો.",
+          ),
+        );
+        return;
+      }
       found = basic();
+      if (!Object.keys(found).length) {
+        S(raw);
+        M(
+          t(
+            "AI is unavailable. Your reply is here. Retry or use guided questions.|फिर प्रयास करें या निर्देशित प्रश्न चुनें।|पुन्हा प्रयत्न करा.|ફરી પ્રયાસ કરો.",
+          ),
+        );
+        return;
+      }
     } finally {
       B(false);
     }
     const facts = Object.fromEntries(
       Object.entries(found).filter(([k, v]) =>
-        k === "_focus" ? validFocus(v, user.extras) : valid(k, v),
+        k === "_focus"
+          ? validFocus(v, user.extras)
+          : valid(k, v) || profileValue(k, v),
       ),
     );
     if (Object.keys(facts).length) commit(facts, raw, chatNext, broad);
@@ -202,7 +242,11 @@ export function Interview({
       );
     }
   }
-  if (complete && pending && !opening)
+  if (
+    (complete || (pending?._discovery === "1" && needed.length === 0)) &&
+    pending &&
+    !opening
+  )
     return (
       <FinalReview
         extras={user.extras}
@@ -414,6 +458,14 @@ export function Interview({
               )}
             </>
           )}
+          {complete && !opening && (
+            <button
+              className="chip"
+              onClick={() => stage({ ...f, _discovery: "1" })}
+            >
+              {t("Edit profile|प्रोफ़ाइल बदलें|प्रोफाइल बदला|પ્રોફાઇલ બદલો")}
+            </button>
+          )}
           {!opening && complete && manual && (
             <p>Some answers require departmental review.</p>
           )}
@@ -457,14 +509,14 @@ export function Interview({
           {!opening && complete ? (
             <div className="stats">
               <button onClick={() => go(3)}>
-                <strong>{matches.length}</strong>
-                {t("Potential matches|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
+                <strong>{matches.length + suggestions.length}</strong>
+                {t("Schemes to check|संभावित योजनाएँ|संभाव्य योजना|સંભવિત યોજનાઓ")}
                 <ArrowRight size={16} />
               </button>
             </div>
           ) : (
             <p>
-              {Object.keys(f).length}{" "}
+              {Object.keys(f).filter((k) => !k.startsWith("_")).length}{" "}
               {t(
                 "answers collected · Finish to see matches|उत्तर मिले · जाँच पूरी करें|उत्तरे मिळाली · तपासणी पूर्ण करा|જવાબો મળ્યા · તપાસ પૂર્ણ કરો",
               )}
@@ -529,7 +581,9 @@ function FinalReview({
   const [edits, edit] = useState(facts);
   const ok =
     Object.entries(edits).every(([k, v]) =>
-      k === "_focus" ? validFocus(v, extras) : valid(k, v),
+      k === "_focus"
+        ? validFocus(v, extras)
+        : valid(k, v) || profileValue(k, v),
     ) && !(edits.family && edits.children && +edits.children >= +edits.family);
   return (
     <section className="panel finalReview">
@@ -575,7 +629,8 @@ function FinalReview({
         </>
       )}
       {Object.entries(edits)
-        .filter(([k]) => k !== "_focus")
+        .filter(([k]) => k in facts)
+        .filter(([k]) => !k.startsWith("_"))
         .map(([k, v]) => (
           <label key={k}>
             {t(questions[k as keyof typeof questions])}
@@ -596,10 +651,11 @@ function FinalReview({
             )}
           </label>
         ))}
+      <ProfileFields initial={facts} facts={edits} change={edit} t={t} />
       {!ok && (
         <p role="alert">
           {t(
-            "Check numbers and household size.|संख्या जाँचें|संख्या तपासा|સંખ્યા તપાસો",
+            "Check numbers, household size and profile fields. Use place names without numbers.|संख्या जाँचें|संख्या तपासा|સંખ્યા તપાસો",
           )}
         </p>
       )}

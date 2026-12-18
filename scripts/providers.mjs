@@ -158,7 +158,7 @@ await probe("Adaptive mixed needs", async () => {
     { "Content-Type": "application/json" },
     JSON.stringify({
       message:
-        "I need help opening my first bank account and finding a scholarship for my daughter. What schemes can help?",
+        "I need help opening my first bank account and locating a lost library card. What schemes can help?",
       lang: 0,
       field: "situation",
       topics: ["bank", "age"],
@@ -167,6 +167,28 @@ await probe("Adaptive mixed needs", async () => {
   if (
     !result.targets.some((url) => url.includes("pmjdy.gov.in")) ||
     !result.uncovered.length
+  )
+    throw Error();
+});
+
+await probe("Income alongside interrupted electricity", async () => {
+  const answer = await request(
+    base + "/api/guest-assistant",
+    { "Content-Type": "application/json" },
+    JSON.stringify({
+      field: "situation",
+      lang: 1,
+      topics: ["age", "bank"],
+      message:
+        "Meri salary 9000 rupaye har mahine hai, main Pune district Maharashtra mein rehta hoon aur ghar mein bijli nahi aa rahi hai.",
+    }),
+  );
+  if (
+    answer.scope !== "clarify" ||
+    answer.facts.earnings !== "9000" ||
+    answer.facts._state !== "Maharashtra" ||
+    answer.facts._domicile ||
+    answer.facts.solar
   )
     throw Error();
 });

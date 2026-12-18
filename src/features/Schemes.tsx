@@ -1,3 +1,4 @@
+import { SchemeCheck, SourceCheck } from "./SchemeCheck";
 import { Coverage } from "./Coverage";
 import React, { useState } from "react";
 import {
@@ -16,6 +17,7 @@ export function Schemes({
   l,
   extras,
   open,
+  change,
 
   statuses,
 }: {
@@ -23,12 +25,15 @@ export function Schemes({
   l: number;
   extras: Extra[];
   open: (i: number) => void;
+  change: (v: Facts) => void;
 
   statuses: Record<string, string>;
 }) {
   const t = translate(l),
     [query, Q] = useState("");
-  const results = assessment(f, extras).matches.filter((row) =>
+  const [selected, select] = useState("");
+  const { matches, suggestions } = assessment(f, extras);
+  const results = [...matches, ...suggestions].filter((row) =>
     t(row.title).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
@@ -63,6 +68,28 @@ export function Schemes({
               <ChevronRight size={17} />
             </>
           );
+          if (r.status !== "possible")
+            return (
+              <details
+                key={r.url}
+                name="scheme"
+                onToggle={(e) => {
+                  if (e.currentTarget.open) select(r.url);
+                  else if (selected === r.url) select("");
+                }}
+              >
+                <summary className="result">{item}</summary>
+                {selected === r.url && (
+                  <SchemeCheck
+                    f={f}
+                    url={r.url}
+                    l={l}
+                    extras={extras}
+                    change={change}
+                  />
+                )}
+              </details>
+            );
           return r.i < 2 ? (
             <button
               key={r.url}
@@ -72,9 +99,17 @@ export function Schemes({
               {item}
             </button>
           ) : (
-            <details key={r.url}>
+            <details
+              key={r.url}
+              name="scheme"
+              onToggle={(e) => {
+                if (e.currentTarget.open) select(r.url);
+                else if (selected === r.url) select("");
+              }}
+            >
               <summary className="result">{item}</summary>
               <div className="criteria">
+                {selected === r.url && <SourceCheck url={r.url} l={l} />}
                 {Object.entries(r.rules).map(([k, b]: any) => (
                   <div key={k}>
                     {t(questions[k as keyof typeof questions])}

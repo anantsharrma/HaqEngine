@@ -22,8 +22,15 @@ with sync_playwright() as playwright:
         if path.startswith("audio?"):
             return route.abort()
         calls.append((path, route.request.post_data_json))
+        if path=="speech" and sum(n=="speech" for n,_ in calls)==1:
+            return route.fulfill(status=422,json={"error":"No speech detected"})
+        if path=="verify-scheme":
+            assert set(route.request.post_data_json)=={"url"}
+            return route.fulfill(json={"sources":[],"clear":False})
         if path=="guest-assistant":
             b=route.request.post_data_json
+            if b["message"]=="I want solar on my roof":
+                return route.fulfill(json={"scope":"focused","targets":["https://www.pmsuryaghar.gov.in/"],"facts":{"solar":"1","_state":"Maharashtra","_district":"Pune"}})
             if b["message"]=="My pay is stuck":
                 return route.fulfill(json={"needs":["Receiving wages"],"scope":"clarify","question":"What prevents you from receiving wages?","facts":{}})
             assert b["context"]==["Receiving wages"]
@@ -35,7 +42,7 @@ with sync_playwright() as playwright:
             "email/verify": {"token": "test", "ai": True, "cloudVoice": True, "extras": [],"checked":123,"profile":{"facts":{},"inbox":[{"url":"https://jansuraksha.gov.in/Forms-PMSBY.aspx","at":123,"title":"PMSBY"}]}},
             "seen":{"ok":True},
             "speech": {"transcript": "I am 40, male, with a bank account"},
-            "assistant": {"facts": {"age": "40", "woman": "0", "bank": "1","everTax":"1","informal":"0"}, "nextTopic": "debit"},
+            "assistant": {"facts": {"age": "40", "woman": "0", "debit": "1","everTax":"1","informal":"0"}, "nextTopic": "bank"},
         }
         route.fulfill(json=data[path])
 
@@ -63,7 +70,10 @@ with sync_playwright() as playwright:
     button("Voice mode")
     button("Start speaking")
     button("Send answer")
-    expect(page.locator(".voiceRoom h2")).to_contain_text("auto-debit")
+    expect(page.locator(".voiceNote")).to_contain_text("could not hear")
+    expect(page.locator(".voiceRoom p[role=status]")).to_contain_text("Listening")
+    button("Send answer")
+    expect(page.locator(".voiceRoom h2")).to_contain_text("bank")
     assert calls[-1][1]["field"]=="situation"
     assert not page.locator(".finalReview").count()
     button("End voice mode")
@@ -96,10 +106,26 @@ with sync_playwright() as playwright:
     page.locator(".interview .line input").fill("I have no bank account")
     click("Send")
     page.locator(".finalReview").wait_for()
-    assert page.locator(".finalReview label").count()==1
+    assert page.locator(".finalReview > label").count()==1
     click("Confirm answers")
     click("View schemes")
     assert page.locator(".listing .result").count()==1
+    assert not errors,errors
+    page.reload()
+    click("Continue as guest")
+    page.locator(".interview .line input").fill("I want solar on my roof")
+    click("Send")
+    expect(page.locator(".profileFields select").first).to_have_value("Maharashtra")
+    expect(page.locator(".profileFields input").first).to_have_value("Pune")
+    assert not page.locator(".finalReview > label").filter(has_text="grid").count()
+    click("Confirm answers")
+    click("View schemes")
+    expect(page.locator(".listing .result")).to_contain_text("More details needed")
+    page.locator(".listing .result").click()
+    page.locator(".schemeCheck select").select_option("1")
+    expect(page.locator(".schemeCheck [role=status]")).to_contain_text("unavailable")
+    click("Update answers")
+    expect(page.locator(".listing .result")).to_contain_text("Potential match")
     assert not errors,errors
     browser.close()
     print("Email, voice, contextual follow-up, matched-only results and local file isolation passed")

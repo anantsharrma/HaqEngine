@@ -24,7 +24,7 @@ export function template(code) {
         "You signed in on " + new Date().toUTCString() + ".",
         "Enable push notifications for future scheme updates. Open Alerts, choose Enable push and allow notifications on your device. Choose Save & monitor to check your confirmed answers every 72 hours. You can turn alerts off at any time.",
         "Your HaqEngine guide",
-        "Eligibility — Type or speak in English, Hindi, Marathi or Gujarati. Review each answer before confirming. Voice requires local device support.",
+        "Eligibility — Type or speak in English, Hindi, Marathi or Gujarati. Review your profile once before viewing suggestions. Voice uses cloud transcription.",
         "Schemes — Check potential matches, answer follow-up questions and visit official portals to apply. Departments decide eligibility.",
         "Documents — Review extracted text on your device and prepare supported drafts. Use sample files during preview.",
         "Install the app from your browser menu or use Add to Home Screen. Sign in again to see saved results. If this sign-in was unexpected, secure your mailbox and sign in again to replace the active session.",
@@ -111,7 +111,7 @@ export async function sendAlert(env, subject, text) {
     if (!response.ok) console.error("Alert email rejected", response.status);
     return response.ok;
   } catch (e) {
-    console.error("Alert email failed", e?.message || e);
+    console.error("Alert email failed");
     return false;
   }
 }

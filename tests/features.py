@@ -131,6 +131,8 @@ with sync_playwright() as playwright:
                 crashes.append(request.post_data_json)
                 return route.fulfill(json={"ok": True})
             return route.continue_()
+        if path == "verify-scheme":
+            return route.fulfill(json={"sources":[],"clear":False})
         if path == "coverage":
             return route.fulfill(
                 json={"sources": [], "count": 0}
@@ -151,11 +153,11 @@ with sync_playwright() as playwright:
                     "facts": {
                         "age": "40",
                         "woman": "0",
-                        "bank": "1",
+                        "debit": "1",
                         "everTax": "1",
                         "informal": "0",
                     },
-                    "nextTopic": "debit",
+                    "nextTopic": "bank",
                 }
             )
         if path == "guest-assistant":
@@ -166,11 +168,11 @@ with sync_playwright() as playwright:
                         "facts": {
                             "age": "40",
                             "woman": "0",
-                            "bank": "1",
+                            "debit": "1",
                             "everTax": "1",
                             "informal": "0",
                         },
-                        "nextTopic": "debit",
+                        "nextTopic": "bank",
                     }
                 )
             if message == "My pay is stuck":
@@ -201,11 +203,11 @@ with sync_playwright() as playwright:
                     "facts": {
                         "age": "40",
                         "woman": "0",
-                        "bank": "1",
+                        "debit": "1",
                         "everTax": "1",
                         "informal": "0",
                     },
-                    "nextTopic": "debit",
+                    "nextTopic": "bank",
                 }
             )
         return route.continue_()
@@ -218,7 +220,7 @@ with sync_playwright() as playwright:
         if "ci-probe-rejection" not in str(e)
         else None,
     )
-    page.on("dialog", lambda d: d.dismiss())
+    page.on("dialog", lambda d: d.accept() if d.message.startswith("Delete your account") else d.dismiss())
     page.route("**/api/**", provider)
     page.goto(BASE)
 
@@ -286,7 +288,7 @@ with sync_playwright() as playwright:
     page.locator(".interview .line input").fill("I have no bank account")
     page.get_by_text("Send", exact=True).click()
     expect(page.locator(".finalReview")).to_be_visible()
-    assert page.locator(".finalReview label").count() == 1
+    assert page.locator(".finalReview > label").count() == 1
     page.get_by_text("Confirm answers", exact=True).click()
     page.get_by_text("View schemes", exact=True).click()
     assert page.locator(".listing .result").count() == 1
@@ -340,9 +342,10 @@ with sync_playwright() as playwright:
             break
         page.wait_for_timeout(100)
     messages = [c.get("message", "") for c in crashes]
-    assert any("ci-probe-window" in m for m in messages), messages
-    assert any("ci-probe-rejection" in m for m in messages), messages
-    assert all("page" in c and "url" in c for c in crashes)
+    assert any("window-error" in m for m in messages), messages
+    assert any("unhandled-rejection" in m for m in messages), messages
+    assert all("page" in c and "url" not in c and "stack" not in c for c in crashes)
+    assert "ci-probe" not in str(crashes)
     # App stays usable after a reported error.
     expect(page.locator("nav")).to_be_visible()
     context.close()
@@ -350,7 +353,7 @@ with sync_playwright() as playwright:
     # --- 2. Voice room (speech transcript -> assistant -> next topic) ---
     context, page = make_page(390)
     page.on("pageerror", lambda e: errors.append("page2: " + str(e)))
-    page.on("dialog", lambda d: d.dismiss())
+    page.on("dialog", lambda d: d.accept() if d.message.startswith("Delete your account") else d.dismiss())
     page.route("**/api/**", provider)
     page.goto(BASE)
     page.get_by_text("Continue as guest", exact=True).click()
@@ -360,7 +363,7 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Start speaking", exact=True).click()
     expect(page.locator(".voiceRoom p[role=status]")).to_contain_text("Listening")
     page.get_by_role("button", name="Send answer", exact=True).click()
-    expect(page.locator(".voiceRoom h2")).to_contain_text("auto-debit")
+    expect(page.locator(".voiceRoom h2")).to_contain_text("bank")
     speech = [b for p, b in calls if p in ("guest-speech", "speech")]
     assert speech and speech[-1].get("audio") and speech[-1].get("mime"), speech
     ask = [b for p, b in calls if p in ("assistant", "guest-assistant")][-1]
@@ -372,7 +375,7 @@ with sync_playwright() as playwright:
     # --- 3. Signed-in account, tracking, error + retry, delete cleanup ---
     context, page = make_page(390)
     page.on("pageerror", lambda e: errors.append("page3: " + str(e)))
-    page.on("dialog", lambda d: d.dismiss())
+    page.on("dialog", lambda d: d.accept() if d.message.startswith("Delete your account") else d.dismiss())
     page.route("**/api/**", provider)
     page.goto(BASE)
     alias = "ci" + secrets.token_hex(4)
@@ -421,11 +424,12 @@ with sync_playwright() as playwright:
     page.get_by_text("Account settings", exact=True).click()
     page.get_by_text("Delete account", exact=True).click()
 
+    expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
     # --- 4. Staff component (wrong token error, valid token queue) ---
     context.close()
     context, page = make_page(1280)
     page.on("pageerror", lambda e: errors.append("staff: " + str(e)))
-    page.on("dialog", lambda d: d.dismiss())
+    page.on("dialog", lambda d: d.accept() if d.message.startswith("Delete your account") else d.dismiss())
     page.route("**/api/**", provider)
     page.goto(BASE + "/#staff")
     expect(page.get_by_role("heading", name="Scheme review")).to_be_visible()

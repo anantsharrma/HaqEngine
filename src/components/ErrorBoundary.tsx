@@ -14,21 +14,9 @@ export class ErrorBoundary extends React.Component<
     return { failed: true, reference: random };
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error("HaqEngine render crash", error, info);
-    reportClientError(
-      {
-        message: error?.message || "Render failure",
-        stack: `${error?.stack || ""}\n${info?.componentStack || ""}`.slice(
-          0,
-          1000,
-        ),
-        source: error?.name || "ErrorBoundary",
-      },
-      "render-crash",
-    );
+  componentDidCatch() {
+    reportClientError({ reference: this.state.reference }, "render-crash");
   }
-
   render() {
     if (!this.state.failed) return this.props.children;
     return (
@@ -36,8 +24,8 @@ export class ErrorBoundary extends React.Component<
         <div className="crashCard">
           <h1>Something went wrong</h1>
           <p>
-            HaqEngine hit an unexpected error. This has been reported and your
-            saved session is still on this device.
+            HaqEngine hit an unexpected error. Reload to continue. Unsaved
+            answers may be lost.
           </p>
           <p className="crashRef">Reference: {this.state.reference}</p>
           <div className="crashActions">

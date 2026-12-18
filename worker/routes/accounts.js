@@ -1,4 +1,10 @@
-import { discover, report, candidateSearch } from "../services/sources.js";
+import { profileValue } from "../../src/services/profile.ts";
+import {
+  discover,
+  report,
+  candidateSearch,
+  verifyOwner,
+} from "../services/sources.js";
 import { transcribe, readPrompt, speakFollowup } from "../services/speech.js";
 import { session } from "../services/session.js";
 import { emailRoute } from "./email.js";
@@ -20,7 +26,11 @@ export async function route(db, env, request, path, b) {
     const result = await extract(env, b, reviewed(db));
     result.search =
       result.scope === "uncovered" || result.uncovered.length
-        ? candidateSearch(db, [...result.uncovered, ...result.needs])
+        ? candidateSearch(db, [
+            ...(result.searchTerms || []),
+            ...result.uncovered,
+            ...result.needs,
+          ])
         : [];
     if (result.question && b.voice === true && env.SARVAM_API_KEY)
       result.audio = await speakFollowup(
@@ -45,6 +55,8 @@ export async function route(db, env, request, path, b) {
     const report = crashReport({
       kind: "client",
       message: b.message,
+      event: b.kind,
+      reference: b.reference,
       source: b.source,
       page: b.page,
       url: b.url,
@@ -54,6 +66,11 @@ export async function route(db, env, request, path, b) {
     console.error("client-error", JSON.stringify(report));
     await alertCrash(db, env, "client", report);
     return { ok: true };
+  }
+  if (path === "verify-scheme") {
+    limit(db, "official:" + ip, 12, 600000);
+    limit(db, "official-total", 90, 60000);
+    return verifyOwner(db, b.url);
   }
   if (path === "coverage")
     return {
@@ -193,7 +210,9 @@ export async function route(db, env, request, path, b) {
         !Array.isArray(f) &&
         (valid("age", f.age) || validFocus(f._focus, reviewed(db))) &&
         Object.entries(f).every(([k, v]) =>
-          k === "_focus" ? validFocus(v, reviewed(db)) : valid(k, v),
+          k === "_focus"
+            ? validFocus(v, reviewed(db))
+            : valid(k, v) || profileValue(k, v),
         ) &&
         (!f.family || !f.children || +f.children < +f.family),
       400,

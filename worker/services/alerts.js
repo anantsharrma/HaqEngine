@@ -1,25 +1,29 @@
 import { sendAlert } from "./mail.js";
 
-const clip = (value, max) =>
-  typeof value === "string"
-    ? value
-        .replace(/[\u0000-\u0008\u000b-\u001f]/g, " ")
-        .trim()
-        .slice(0, max)
-    : "";
-
 export function crashReport(input) {
-  const input_ = input && typeof input === "object" ? input : {};
+  const kind = ["client", "server", "edge", "scheduler"].includes(input?.kind)
+    ? input.kind
+    : "error";
+  const event = [
+    "render-crash",
+    "unhandled-rejection",
+    "window-error",
+  ].includes(input?.event)
+    ? input.event
+    : kind;
+  const ref =
+    typeof input?.reference === "string" &&
+    /^[A-Z0-9]{6}$/.test(input.reference)
+      ? input.reference
+      : "";
+  const detail =
+    typeof input?.message === "string" && /[^\s\x00-\x1f]/.test(input.message);
   return {
-    kind: clip(input_.kind, 40) || "error",
-    message: clip(input_.message, 400),
-    source: clip(input_.source, 240),
-    page: clip(input_.page, 240),
-    url: clip(input_.url, 240),
-    stack: clip(input_.stack, 1200),
+    kind,
+    message: detail ? event + " failure" + (ref ? " · " + ref : "") : "",
+    page: ["/", "/#alerts", "/#staff"].includes(input?.page) ? input.page : "",
   };
 }
-
 export function formatCrash(report, extra = {}) {
   return [
     "Kind: " + report.kind,
@@ -35,7 +39,13 @@ export function formatCrash(report, extra = {}) {
     .join("\n");
 }
 
-export function allowAlert(db, key, max = 8, windowMs = 600000, now = Date.now()) {
+export function allowAlert(
+  db,
+  key,
+  max = 8,
+  windowMs = 600000,
+  now = Date.now(),
+) {
   try {
     db.run("DELETE FROM limits WHERE expires<=?", now);
     const row = db.run(

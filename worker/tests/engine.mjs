@@ -322,7 +322,9 @@ test("empty transcript asks to repeat and long transcripts are truncated", async
   env.SARVAM_API_KEY = "test";
   const audio = btoa("fake audio sample");
   const replies = [{ transcript: "   " }, { transcript: "a".repeat(640) }];
-  t.mock.method(globalThis, "fetch", async () => Response.json(replies.shift()));
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(replies.shift()),
+  );
   await assert.rejects(
     req("speech", { audio, lang: 0, mime: "audio/webm" }, token),
     { code: 422 },
@@ -488,7 +490,7 @@ test("additional pension and basic account checks enforce independent income cri
   };
   assert.deepEqual(
     screen(p)
-      .slice(4)
+      .slice(4, 7)
       .map((x) => x.status),
     ["possible", "excluded", "possible"],
   );
@@ -668,7 +670,9 @@ test("client crash reports are validated, clipped, emailed and rate limited", as
   assert.equal(sent.length, 1);
   assert.equal(sent[0].url, "https://api.resend.com/emails");
   assert.deepEqual(sent[0].body.to, ["owner@example.com"]);
-  assert.match(sent[0].body.subject, /^HaqEngine crash alert: boom/);
+  assert.match(sent[0].body.subject, /^HaqEngine crash alert: client failure/);
+  assert.ok(!JSON.stringify(sent).includes("boom"));
+  assert.ok(!JSON.stringify(sent).includes("haqengine.example"));
   assert.match(sent[0].body.text, /Kind: client/);
   assert.match(sent[0].body.text, /Revision: abc1234/);
   assert.match(sent[0].body.text, /Origin: Visitor browser/);
@@ -717,4 +721,104 @@ test("crash alert throttling and recipient fallback", async (t) => {
   assert.equal(await alertEdgeCrash(env, report, 2_000_000_000_001), false);
   assert.equal(await alertEdgeCrash(env, report, 2_000_000_061_000), true);
   assert.equal(sent.length, 3);
+});
+
+import { verifyOwner, candidateSearch } from "../services/sources.js";
+test("profile discovery separates unknown, excluded and matched rules, including independent geography", () => {
+  const profile = {
+    _discovery: "1",
+    _work: "Student",
+    _category: "ST",
+    _home: "Hisar",
+    _state: "Maharashtra",
+    age: "65",
+    postMatric: "1",
+  };
+  const partial = targetedAssessment(profile);
+  assert.equal(partial.matches.length, 0);
+  assert(partial.suggestions.some((r) => r.i === 9));
+  assert(!partial.suggestions.some((r) => [1, 8].includes(r.i)));
+  assert(
+    targetedAssessment({ ...profile, houseIncome: "250000" }).matches.some(
+      (r) => r.i === 9,
+    ),
+  );
+  assert(
+    !targetedAssessment({ ...profile, houseIncome: "250001" }).matches.some(
+      (r) => r.i === 9,
+    ),
+  );
+  assert(
+    !targetedAssessment({
+      ...profile,
+      _category: "SC",
+      houseIncome: "10000",
+    }).matches.some((r) => r.i === 8),
+  );
+  assert(
+    targetedAssessment({
+      ...profile,
+      _category: "SC",
+      guardianIncome: "200000",
+    }).matches.some((r) => r.i === 8),
+  );
+  assert.equal(screen({ grid: "0", solar: "1" })[7].status, "excluded");
+  assert.equal(screen({ grid: "1", solar: "1" })[7].status, "possible");
+  assert.equal(screen({ grid: "1" })[7].status, "missing");
+});
+test("encrypted saved profile rechecks the catalogue beyond last focus and rejects invalid locations", async () => {
+  const { db, req } = demo(),
+    { token } = await req("register", credentials);
+  const f = {
+    ...facts,
+    _focus: screen({})[2].url,
+    _discovery: "1",
+    _state: "Maharashtra",
+    _district: "Mumbai",
+    _home: "Pune",
+    _work: "Salaried",
+    _religion: "Optional",
+    _ethnicity: "Optional",
+  };
+  const saved = await req("save", { facts: f }, token);
+  assert.equal(saved.matches.length, 2);
+  assert.equal(saved.due - saved.checked, 72 * 3600000);
+  assert(!db.run("SELECT vault FROM accounts")[0].vault.includes("Mumbai"));
+  assert.deepEqual((await req("rescan", {}, token)).facts, f);
+  await assert.rejects(
+    req("save", { facts: { ...f, _district: "1234567890" } }, token),
+    { code: 400 },
+  );
+});
+test("source verification uses known owners and flags pending amendments even on a recent fetch", async () => {
+  const { db } = demo(),
+    url = screen({})[5].url;
+  await assert.rejects(verifyOwner(db, "https://example.org"), { code: 400 });
+  db.run(
+    "INSERT INTO watch(url,owner,checked,changed) VALUES(?,?,?,1)",
+    url,
+    url,
+    Date.now(),
+  );
+  assert.equal((await verifyOwner(db, url)).clear, false);
+  db.run("UPDATE watch SET changed=0 WHERE owner=?", url);
+  assert.equal((await verifyOwner(db, url)).clear, true);
+});
+test("directory ranks overlap beyond the first 400 rows", () => {
+  const { db } = demo();
+  for (let i = 0; i < 420; i++)
+    db.run(
+      "INSERT INTO candidates(url,title) VALUES(?,?)",
+      "https://www.myscheme.gov.in/schemes/a" + i,
+      "generic",
+    );
+  db.run(
+    "INSERT INTO candidates(url,title) VALUES(?,?)",
+    "https://www.myscheme.gov.in/schemes/z",
+    "Rural housing",
+  );
+  assert.equal(
+    candidateSearch(db, ["Rural housing"])[0]?.title,
+    "Rural housing",
+  );
 });

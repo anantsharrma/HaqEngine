@@ -1,6 +1,20 @@
+import { residence } from "./profile.ts";
 import { assess, labels, portals, schemes, type Facts } from "../rules.ts";
 export const questions = {
   ...labels,
+  solar:
+    "Are you looking to install rooftop solar?|क्या आप छत पर सोलर लगाना चाहते हैं?|छतावर सौर यंत्रणा बसवायची आहे का?|શું તમે છત પર સોલાર લગાવવા માગો છો?",
+  grid: "Does the home have a residential grid connection?|क्या घर में घरेलू बिजली कनेक्शन है?|घरात घरगुती वीज जोडणी आहे का?|ઘરે ઘરેલુ વીજ જોડાણ છે?",
+  postMatric:
+    "Is the student studying in India after class 10?|क्या विद्यार्थी दसवीं के बाद भारत में पढ़ रहा है?|विद्यार्थी दहावीनंतर भारतात शिकत आहे का?|વિદ્યાર્થી ધોરણ દસ પછી ભારતમાં ભણે છે?",
+  guardianIncome:
+    "Annual parent or guardian income counted under the SC scholarship rules (₹)|छात्रवृत्ति नियमों के अनुसार माता-पिता या अभिभावक की वार्षिक आय (₹)|पालकांचे वार्षिक उत्पन्न (₹)|વાલીની વાર્ષિક આવક (₹)",
+  houseIncome:
+    "Annual family income from all sources (₹)|कुल सालाना पारिवारिक आय (₹)|कुटुंबाचे एकूण वार्षिक उत्पन्न (₹)|કુટુંબની કુલ વાર્ષિક આવક (₹)",
+  scStudent:
+    "Does the student have SC status?|क्या विद्यार्थी अनुसूचित जाति से है?|विद्यार्थी अनुसूचित जातीचा आहे का?|વિદ્યાર્થી અનુસૂચિત જાતિનો છે?",
+  stStudent:
+    "Does the student have ST status?|क्या विद्यार्थी अनुसूचित जनजाति से है?|विद्यार्थी अनुसूचित जमातीचा आहे का?|વિદ્યાર્થી અનુસૂચિત જનજાતિનો છે?",
   citizen:
     "Are you an Indian citizen?|क्या आप भारतीय नागरिक हैं?|तुम्ही भारतीय नागरिक आहात का?|શું તમે ભારતીય નાગરિક છો?",
   everTax:
@@ -21,6 +35,8 @@ export const questions = {
     "How many dependants are under 18?|कितने आश्रित 18 साल से छोटे हैं?|१८ वर्षांखालील किती अवलंबित आहेत?|૧૮ વર્ષથી ઓછી ઉંમરના કેટલા આશ્રિત છે?",
 };
 export const numeric = [
+  "guardianIncome",
+  "houseIncome",
   "earnings",
   "age",
   "annual",
@@ -49,7 +65,18 @@ export type Extra = {
   rules: Record<string, [number, number]>;
   rev: number;
 };
-export function screen(f: Facts, extras: Extra[] = []) {
+export function resolved(f: Facts) {
+  const next = { ...f };
+  const state = residence(f);
+  if (state) next.resident = state;
+  if (f._work === "Student" && f._category && f._category !== "Other") {
+    next.scStudent = f._category === "SC" ? "1" : "0";
+    next.stStudent = f._category === "ST" ? "1" : "0";
+  }
+  return next;
+}
+export function screen(input: Facts, extras: Extra[] = []) {
+  const f = resolved(input);
   const rows: Array<
     Pick<Extra, "title" | "url" | "rev"> & {
       status: string;
@@ -102,6 +129,35 @@ export function screen(f: Facts, extras: Extra[] = []) {
       },
       rev: 1,
     },
+    {
+      title:
+        "PM Surya Ghar · Rooftop solar|पीएम सूर्य घर|पीएम सूर्य घर|પીએમ સૂર્ય ઘર",
+      url: "https://www.pmsuryaghar.gov.in/",
+      rules: { solar: [1, 1], grid: [1, 1] },
+      rev: 1,
+    },
+    {
+      title:
+        "Post-matric scholarship · SC|मैट्रिक के बाद छात्रवृत्ति · SC|मॅट्रिकोत्तर शिष्यवृत्ती · SC|મેટ્રિક પછી શિષ્યવૃત્તિ · SC",
+      url: "https://socialjustice.gov.in/index.php/schemes/25",
+      rules: {
+        postMatric: [1, 1],
+        scStudent: [1, 1],
+        guardianIncome: [0, 250000],
+      },
+      rev: 1,
+    },
+    {
+      title:
+        "Post-matric scholarship · ST|मैट्रिक के बाद छात्रवृत्ति · ST|मॅट्रिकोत्तर शिष्यवृत्ती · ST|મેટ્રિક પછી શિષ્યવૃત્તિ · ST",
+      url: "https://tribal.nic.in/ScholarshiP.aspx",
+      rules: {
+        postMatric: [1, 1],
+        stStudent: [1, 1],
+        houseIncome: [0, 250000],
+      },
+      rev: 1,
+    },
     ...extras,
   ];
   for (const x of extra) {
@@ -121,11 +177,20 @@ export function screen(f: Facts, extras: Extra[] = []) {
 }
 
 // One decision path for the browser, scheduled scans and server-side checks.
-export function assessment(f: Facts, extras: Extra[] = []) {
+export function assessment(input: Facts, extras: Extra[] = []) {
+  const f = resolved(input);
   const targets = f._focus?.split("|");
   const rows = screen(f, extras)
     .map((row, i) => ({ ...row, i }))
-    .filter((row) => !targets || targets.includes(row.url));
+    .filter((row) =>
+      targets
+        ? targets.includes(row.url)
+        : row.i === 7
+          ? f.solar === "1"
+          : row.i === 8 || row.i === 9
+            ? f.postMatric === "1" || f._work === "Student"
+            : true,
+    );
   const needed = new Set<string>();
   for (const row of rows) {
     if (row.status !== "missing") continue;
@@ -135,8 +200,12 @@ export function assessment(f: Facts, extras: Extra[] = []) {
       for (const key of Object.keys(row.rules || {}))
         if (!valid(key, f[key])) needed.add(key);
   }
-  const complete = rows.length > 0 && needed.size === 0;
+  const complete =
+    rows.length > 0 && (needed.size === 0 || f._discovery === "1");
   return {
+    suggestions: complete
+      ? rows.filter((r) => r.status === "missing" || r.status === "review")
+      : [],
     needed: [...needed],
     complete,
     matches: complete ? rows.filter((r) => r.status === "possible") : [],
@@ -150,4 +219,17 @@ export function validFocus(value: unknown, extras: Extra[] = []) {
   const allowed = new Set(screen({}, extras).map((row) => row.url));
   const targets = value.split("|");
   return targets.length <= 12 && targets.every((url) => allowed.has(url));
+}
+
+// A saved profile can match more than the user's most recent conversation.
+export function monitoring(f: Facts, extras: Extra[] = []) {
+  if (f._discovery !== "1" || !f._focus) return assessment(f, extras);
+  const all = { ...f };
+  delete all._focus;
+  const broad = assessment(all, extras),
+    focused = assessment(f, extras);
+  const combined = new Map(
+    [...broad.matches, ...focused.matches].map((r) => [r.url, r]),
+  );
+  return { ...broad, matches: [...combined.values()] };
 }

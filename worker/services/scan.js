@@ -1,6 +1,6 @@
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { cycle, gates } from "../config.js";
-import { assessment, valid } from "../../src/services/catalog.ts";
+import { monitoring, valid } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
 import { b64, security } from "./security.js";
 import { discover } from "./sources.js";
@@ -95,7 +95,7 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
     ? await sec.open(row.id, row.vault)
     : { matches: [], inbox: [] };
   const f = facts ?? prev.facts;
-  const { matches: results, complete } = assessment(f, reviewed(db));
+  const { matches: results, complete } = monitoring(f, reviewed(db));
   const revisions = new Map(
     db
       .run(

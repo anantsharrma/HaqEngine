@@ -15,7 +15,7 @@ concurrency:
 jobs:
   release:
     name: Verify CI artifact
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -148,13 +148,16 @@ jobs:
         run: |
           set -euo pipefail
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          cd "$RUNNER_TEMP/release"
+          curl -fsS --max-time 12 https://haqengine.anantsharrmaa.workers.dev/api/health | jq -er '.revision | select(test("^[0-9a-f]{40}$"))' > "$RUNNER_TEMP/old-sha.txt"
           "$cli" deployments list --json > "$RUNNER_TEMP/deployments.json"
           node -e '
             const fs=require("node:fs");
             const raw=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
             const list=Array.isArray(raw)?raw:(raw.deployments||[]);
+            list.sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on));
             const versions=(list[0]&&(list[0].versions||[]))||[];
-            const v=versions.find(x=>x.percentage===100)||versions[0];
+            const v=versions.find(x=>x.percentage===100);
             process.stdout.write((v&&(v.version_id||v))||"");
           ' "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt"
           prev=$(cat "$RUNNER_TEMP/prev.txt")
@@ -210,6 +213,8 @@ jobs:
         run: |
           set -euo pipefail
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          cd "$RUNNER_TEMP/release"
+          old_sha=$(cat "$RUNNER_TEMP/old-sha.txt")
           prev=$(cat "$RUNNER_TEMP/prev.txt")
           if [[ -n "$prev" ]]; then
             CI=1 "$cli" rollback "$prev" --message "Auto rollback: $SHA failed live verification" --yes
@@ -222,7 +227,7 @@ jobs:
             if health=$(curl -fsS --max-time 10 "$url/api/health"); then
               rev=$(jq -r .revision <<<"$health")
             fi
-            if [[ -n "$rev" ]] && { [[ -n "$prev" && "$rev" == "$prev" ]] || [[ -z "$prev" && "$rev" != "$SHA" ]]; }; then
+            if [[ -n "$old_sha" && "$rev" == "$old_sha" ]]; then
               if [[ -z "$prev" ]]; then prev=$rev; fi
               echo "rolled_back=1" >> "$GITHUB_OUTPUT"
               echo "prev=$prev" >> "$GITHUB_OUTPUT"
@@ -242,7 +247,7 @@ jobs:
           SHA: ${{ needs.release.outputs.sha }}
         run: |
           url=$(cat "$RUNNER_TEMP/url.txt")
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=haqengine-production -f description="Live and verified at $url" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=haqengine-production -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f description="Live and verified at $url" >/dev/null
       - name: Mark commit status failure
         if: failure() && steps.head.outputs.current == 'true'
         env:
@@ -254,7 +259,7 @@ jobs:
           state=failure
           desc="Deployment failed"
           if [[ "$ROLLED_BACK" == "1" ]]; then state=error; desc="Rolled back to ${PREV:0:7} after failed verification"; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=haqengine-production -f description="$desc" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=haqengine-production -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f description="$desc" >/dev/null
   sources:
     name: Retry official sources
     needs: deploy

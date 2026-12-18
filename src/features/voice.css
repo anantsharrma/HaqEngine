@@ -129,3 +129,36 @@ body:has(.voiceRoom[open]) {
   height: auto;
   min-height: 0;
 }
+.profileFields details,
+.schemeCheck {
+  padding: 14px 0;
+  border-bottom: 1px solid #dce7df;
+}
+.profileFields summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.finalReview .profileFields label,
+.schemeCheck label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(116px, 42%);
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0;
+}
+.profileFields :is(input, select),
+.schemeCheck :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+.schemeCheck p,
+.profileFields p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.schemeCheck a {
+  overflow-wrap: anywhere;
+}

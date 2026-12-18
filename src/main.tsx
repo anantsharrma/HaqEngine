@@ -1,3 +1,5 @@
+import { SourceCheck } from "./features/SchemeCheck";
+import { resolved, monitoring } from "./services/catalog";
 import { Narrator, silence } from "./features/Narrator";
 import { CloudMic } from "./features/CloudMic";
 import { Schemes } from "./features/Schemes";
@@ -83,10 +85,11 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     [rec, R] = state<any>(),
     [session, reset] = state(0);
   const { matches, complete } = assessment(f, user?.extras);
+  const monitored = monitoring(f, user?.extras).matches;
   const unread =
     user?.profile?.inbox?.filter(
       (item: any) =>
-        item.at > (user.seen || 0) && matches.some((m) => m.url === item.url),
+        item.at > (user.seen || 0) && monitored.some((m) => m.url === item.url),
     ).length || 0;
   const changed =
     user?.profile && JSON.stringify(f) !== JSON.stringify(user.profile.facts);
@@ -190,7 +193,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     I(i);
     window.scrollTo(0, 0);
   }
-  const a = assess(f, id, version),
+  const a = assess(worker ? resolved(f) : f, id, version),
     yes = t("Yes|हाँ|होय|હા"),
     no = t("No|नहीं|नाही|ના");
   const prompt = t(
@@ -382,7 +385,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
             Signed in. We could not deliver the sign-in notice.
           </p>
         )}
-        {worker && changed && f.age && tab !== 2 && (
+        {worker && changed && (f.age || f._focus) && tab !== 2 && (
           <div className="updateBar">
             <span>
               {syncError ||
@@ -409,6 +412,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         )}
         {worker && tab === 3 && complete && (
           <Schemes
+            change={F}
             f={f}
             l={l}
             extras={user.extras}
@@ -713,6 +717,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                   <ArrowRight />
                 </button>
               )}
+              {worker && <SourceCheck url={portals[id]} l={l} />}
               <a href={portals[id]} target="_blank" rel="noreferrer">
                 {new URL(portals[id]).host} <ExternalLink size={14} />
               </a>

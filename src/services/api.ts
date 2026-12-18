@@ -7,6 +7,7 @@ export async function api(path: string, body: unknown = {}, token = "") {
     },
     body: JSON.stringify(body),
     cache: "no-store",
+    signal: AbortSignal.timeout(path.startsWith("staff/") ? 105000 : 35000),
   });
   const value = await r.json().catch(() => null);
   if (!r.ok || !value)

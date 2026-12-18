@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { api } from "../services/api";
-import { assessment } from "../services/catalog";
+import { monitoring } from "../services/catalog";
 export function Tracking({
   user,
   f,
@@ -12,7 +12,7 @@ export function Tracking({
   update: (x: any) => void;
   t: (s: string) => string;
 }) {
-  const current = assessment(f, user.extras);
+  const current = monitoring(f, user.extras);
   const [msg, M] = useState(""),
     [busy, B] = useState(false);
   async function run(action: string) {
@@ -96,7 +96,7 @@ export function Tracking({
             " · " +
             new Date(user.due).toLocaleString()
           : t(
-              "Save your answers to check for new matches every three days.|स्वचालित जाँच के लिए उत्तर सहेजें।|तपासणीसाठी उत्तरे जतन करा.|તપાસ માટે જવાબ સાચવો.",
+              "Save confirmed profile fields encrypted for checks across reviewed schemes every 72 hours. Files and transcripts stay out of the saved profile.|स्वचालित जाँच के लिए उत्तर सहेजें।|तपासणीसाठी उत्तरे जतन करा.|તપાસ માટે જવાબ સાચવો.",
             )}
       </p>
       <div className="row">

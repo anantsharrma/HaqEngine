@@ -1,5 +1,21 @@
 // These checks identify likely document types only. Never use them as proof of authenticity.
 const checks = {
+  electricity: [
+    "Domestic electricity bill",
+    "electricity|discom|विद्युत",
+    "consumer|bill|बिल",
+  ],
+  income: ["Income certificate", "income|आय", "certificate|प्रमाण"],
+  category: [
+    "Category certificate",
+    "scheduled|caste|tribe|जाति",
+    "certificate|प्रमाण",
+  ],
+  study: [
+    "Admission or study record",
+    "student|admission|विद्यार्थी",
+    "school|college|university|institute",
+  ],
   identity: [
     "Applicant and adult family Aadhaar copies",
     "aadhaar|आधार|uidai",
@@ -47,6 +63,9 @@ export const requirements: Evidence[][] = [
   ["bank"],
   ["address"],
   ["bank"],
+  ["electricity", "bank"],
+  ["study", "income", "category", "bank"],
+  ["study", "income", "category", "bank"],
 ];
 export const description = (key: Evidence) => checks[key][0];
 export function checkEvidence(key: Evidence, text: string) {
