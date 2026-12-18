@@ -1,3 +1,4 @@
+import { digits } from "../services/vernacular";
 import { profileValue } from "../services/profile";
 import { ProfileFields } from "./ProfileFields";
 import { Narrator, silence } from "./Narrator";
@@ -668,7 +669,7 @@ function FinalReview({
               <input
                 inputMode="decimal"
                 value={v}
-                onChange={(e) => edit({ ...edits, [k]: e.target.value })}
+                onChange={(e) => edit({ ...edits, [k]: digits(e.target.value) })}
               />
             ) : (
               <select

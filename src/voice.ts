@@ -1,29 +1,119 @@
+import { digits } from "./services/vernacular.ts";
 import type { Facts } from "./rules";
 function normalize(raw: string) {
-  let s = raw
+  let s = digits(raw)
     .toLowerCase()
-    .replace(/,/g, "")
-    .replace(/[०-९૦-૯]/g, (n) => String((n.charCodeAt(0) - 2406) % 128));
+    .replace(/(\d),(?=\d)/g, "$1")
+    .trim();
+  // Convert number words only when the unit makes the meaning explicit.
+  const units: Record<string, string> = {
+    एक: "1",
+    એક: "1",
+    ek: "1",
+    दो: "2",
+    दोन: "2",
+    બે: "2",
+    do: "2",
+    तीन: "3",
+    ત્રણ: "3",
+    teen: "3",
+    चार: "4",
+    ચાર: "4",
+    chaar: "4",
+    पाँच: "5",
+    पांच: "5",
+    पाच: "5",
+    પાંચ: "5",
+    paanch: "5",
+    छह: "6",
+    सहा: "6",
+    છ: "6",
+    सात: "7",
+    સાત: "7",
+    आठ: "8",
+    આઠ: "8",
+    नौ: "9",
+    नऊ: "9",
+    નવ: "9",
+    nau: "9",
+    दस: "10",
+    दहा: "10",
+    દસ: "10",
+    das: "10",
+    बारह: "12",
+    बारा: "12",
+    બાર: "12",
+    पंद्रह: "15",
+    पंधरा: "15",
+    પંદર: "15",
+    बीस: "20",
+    वीस: "20",
+    વીસ: "20",
+  };
+  s = s.replace(
+    /([\p{L}\p{M}]+)(?=\s+(?:लाख|લાખ|lakh|हजार|हज़ार|હજાર|haza{1,2}r|thousand))/gu,
+    (word) => (Object.hasOwn(units, word) ? units[word] : word),
+  );
   for (const [pattern, value] of [
     ["बासठ|बासष्ट|બાસઠ|baasath", "62"],
     ["पैंसठ|पासष्ट|પાંસઠ", "65"],
     ["ढाई|अडीच|અઢી", "2.5"],
     ["पचहत्तर|પંચોતેર|पंच्याहत्तर", "75"],
-    ["साठ|સાઠ|saath", "60"],
+    ["साठ|સાઠ", "60"],
     ["पचास|पन्नास|પચાસ", "50"],
   ])
     s = s.replace(new RegExp(pattern, "g"), value);
   s = s.replace(
-    /(\d+(?:\.\d+)?)\s*(लाख|લાખ|lakh|ह[जज़]+ार|હજાર|hazaar|thousand)/g,
+    /(\d+(?:\.\d+)?)\s*(लाख|લાખ|lakh|ह[जज़]+ार|હજાર|haza{1,2}r|thousand)/g,
     (_, n, u) => String(+n * (/लाख|લાખ|lakh/.test(u) ? 100000 : 1000)),
   );
   return s.trim();
 }
 export function answer(raw: string, binary: boolean) {
-  const s = normalize(raw).replace(/[.।?!]+$/, "");
+  const s = normalize(raw)
+    .replace(/[.।?!]+$/, "")
+    .trim()
+    .replace(/\s+/g, " ");
   if (binary) {
-    if (["no", "नहीं", "नाही", "ના", "nahi"].includes(s)) return "0";
-    if (["yes", "हाँ", "हां", "होय", "हो", "હા", "haan"].includes(s)) return "1";
+    if (
+      [
+        "no",
+        "नहीं",
+        "नाही",
+        "ના",
+        "nahi",
+        "nahin",
+        "nhi",
+        "जी नहीं",
+        "नहीं जी",
+        "नाही हो",
+        "નથી",
+        "ના જી",
+        "ji nahi",
+      ].includes(s)
+    )
+      return "0";
+    if (
+      [
+        "yes",
+        "हाँ",
+        "हां",
+        "होय",
+        "हो",
+        "હા",
+        "haan",
+        "han",
+        "जी हाँ",
+        "जी हां",
+        "हाँ जी",
+        "होय हो",
+        "હા જી",
+        "હા છે",
+        "ji haan",
+        "haan ji",
+      ].includes(s)
+    )
+      return "1";
   } else if (/^\d+(\.\d{1,2})?$/.test(s)) return s;
 }
 export function parse(raw: string) {

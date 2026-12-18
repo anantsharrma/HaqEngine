@@ -212,7 +212,12 @@ async def assistant(db, b):
         utterance=text,
     )
     x = await generate(
-        db, SYSTEM + " Answer the question in " + language_name + ".", prompt
+        db,
+        SYSTEM
+        + " Ask your follow-up in "
+        + language_name
+        + ". Use everyday spoken words, short sentences and the script of that language. Understand code-switching and Romanised Indian languages. Explain unfamiliar terms simply. Keep JSON keys and canonical location and work values unchanged.",
+        prompt,
     )
     facts = {
         k: v

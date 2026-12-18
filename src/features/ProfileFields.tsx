@@ -1,3 +1,4 @@
+import { digits, optionLabel } from "../services/vernacular";
 import React from "react";
 import { profileFields, profileKeys } from "../services/profile";
 import { questions, numeric } from "../services/catalog";
@@ -34,7 +35,9 @@ export function ProfileFields({
           >
             <option value="">{empty}</option>
             {choices.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>
+                {optionLabel(c, t)}
+              </option>
             ))}
           </select>
         ) : (
@@ -79,7 +82,7 @@ export function ProfileFields({
                 <input
                   inputMode="decimal"
                   value={facts[k] || ""}
-                  onChange={(e) => update(k, e.target.value)}
+                  onChange={(e) => update(k, digits(e.target.value))}
                 />
               ) : (
                 <select
