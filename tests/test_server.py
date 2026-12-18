@@ -90,3 +90,36 @@ def test_parity_backend_and_fallbacks(tmp_path, monkeypatch):
         assert client.post("/api/email/start", json={"email": "a@b.co"}).status_code == 503
         assert client.post("/api/logout", headers=h, json={}).status_code == 200
         assert client.post("/api/resume", headers=h, json={}).status_code == 401
+
+
+def test_python_worker_backend_flow():
+    import asyncio
+    import base64
+    from backend.main import make_local_handler
+    from backend.store import SqliteSql, database
+
+    class Conf(dict):
+        __getattr__ = dict.get
+
+    key = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")
+    conf = Conf({"PROFILE_" + "KEY": key, "ADMIN_TOKEN": "z" * 32, "VAPID_CONTACT": ""})
+    handle = make_local_handler(database(SqliteSql()), conf)
+
+    async def run():
+        reg = await handle("POST", "/api/register", {"alias": "worker_user", "proof": "b" * 64})
+        assert reg.status == 200 and reg.value["token"]
+        auth = {"Authorization": "Bearer " + reg.value["token"]}
+        coverage = await handle("POST", "/api/coverage", {})
+        assert coverage.status == 200 and "sources" in coverage.value
+        saved = await handle("POST", "/api/save", {"facts": {"age": "40"}}, auth)
+        assert saved.status == 200 and "matches" in saved.value
+        resumed = await handle("POST", "/api/resume", {}, auth)
+        assert resumed.status == 200 and resumed.value["profile"]["facts"]["age"] == "40"
+        speech = await handle("POST", "/api/speech", {"text": "I am 40"}, auth)
+        assert speech.status == 200 and speech.value["transcript"] == "I am 40"
+        empty = await handle("POST", "/api/speech", {"text": ""}, auth)
+        assert empty.status == 422
+        staff = await handle("POST", "/api/staff/summary", {}, {"Authorization": "Bearer " + "z" * 32})
+        assert staff.status in (200, 404)
+
+    asyncio.run(run())

@@ -46,6 +46,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -65,11 +69,12 @@ jobs:
           tar -xzf candidate.tgz -C "$RUNNER_TEMP/release"
           mv candidate.tgz "$GITHUB_WORKSPACE/haq-$SHA.tgz"
           cd "$RUNNER_TEMP/release"
-          node -e 'const c=require("./wrangler.json"); if(c.vars.RELEASE_SHA!==process.env.SHA || c.name!=="haqengine" || !c.no_bundle) process.exit(1)'
-          test -s dist/index.html && test -s dist/sw.js && test -s dist/kyc.pdf
+          node -e 'const c=JSON.parse(require("fs").readFileSync("wrangler.jsonc","utf8")); if(c.vars.RELEASE_SHA!==process.env.SHA || c.name!=="haqengine" || c.main!=="backend/main.py" || !(c.compatibility_flags||[]).includes("python_workers")) process.exit(1)'
+          test -s dist/index.html && test -s dist/sw.js && test -s dist/kyc.pdf && test -s backend/main.py && test -s backend/data.json
           if find . -name '.env*' -o -name '.dev.vars*' -o -name '*.db' -o -name '*.secrets.json' | grep -q .; then exit 1; fi
           npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
-          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
+          uv sync --python 3.13 --locked
+          uv run --locked pywrangler deploy --dry-run
           cd "$GITHUB_WORKSPACE"
           sha256sum "haq-$SHA.tgz" > SHA256SUMS
           echo "digest=$(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
@@ -105,7 +110,8 @@ jobs:
           node-version: '24'
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.release.outputs.asset }}
@@ -190,7 +196,8 @@ jobs:
           node scripts/bindings.mjs "$bindings"
           unset PROFILE_KEY ADMIN_TOKEN VAPID_CONTACT GEMINI_API_KEY RESEND_API_KEY EMAIL_FROM NOTIFY_EMAIL SARVAM_API_KEY
           cd "$RUNNER_TEMP/release"
-          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$bindings" --message "$SHA" 2>&1 | tee "$RUNNER_TEMP/result.log"
+          uv sync --python 3.13 --locked
+          uv run --locked pywrangler deploy --secrets-file "$bindings" --message "$SHA" 2>&1 | tee "$RUNNER_TEMP/result.log"
           url=$(grep -Eo 'https://haqengine\.[a-zA-Z0-9-]+\.workers\.dev' "$RUNNER_TEMP/result.log" | head -1)
           test -n "$url" || { echo 'No workers.dev URL in deployment output'; exit 1; }
           echo "$url" > "$RUNNER_TEMP/url.txt"

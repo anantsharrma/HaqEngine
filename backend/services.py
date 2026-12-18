@@ -251,11 +251,7 @@ async def reviewed(db):
 
 
 async def vapid(db, sec):
-    public = db.get("vapidPublic")
-    if public:
-        return public
-    raw = env_get(env := sec, "VAPID_PUBLIC_KEY") if isinstance(sec, str) else None
-    return raw or None
+    return db.get("vapidPublic") or None
 
 
 async def session(db, env, sec, row):

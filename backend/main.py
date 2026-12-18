@@ -6,12 +6,40 @@ import urllib.parse
 
 from fastapi import FastAPI
 
-from .env import env_get
-from .errors import Problem, Reply, failure, reply
-from .routes import route
-from .security import now_ms
-from .services import alertCrash, alertEdgeCrash, audioResponse, crashReport, recoverSource, seed, tick
-from .store import DoSql, Store, database
+try:
+    from .env import env_get
+    from .errors import Problem, Reply, failure, reply
+    from .routes import route
+    from .security import now_ms
+    from .services import (
+        alertCrash,
+        alertEdgeCrash,
+        audioResponse,
+        crashReport,
+        recoverSource,
+        seed,
+        tick,
+    )
+    from .store import DoSql, Store, database
+except ImportError:  # pragma: no cover - Worker runtime loads main.py as a top-level module
+    import os
+    import sys
+
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from backend.env import env_get
+    from backend.errors import Problem, Reply, failure, reply
+    from backend.routes import route
+    from backend.security import now_ms
+    from backend.services import (
+        alertCrash,
+        alertEdgeCrash,
+        audioResponse,
+        crashReport,
+        recoverSource,
+        seed,
+        tick,
+    )
+    from backend.store import DoSql, Store, database
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -178,12 +206,9 @@ try:  # Cloudflare Python Workers runtime
         stub = env_get(env, "STORE")
         return stub.get(stub.idFromName("haq-demo-v1"))
 
-    class Default(DurableObject.__mro__[1].__class__ if False else object):
-        pass
-
     from workers import WorkerEntrypoint
 
-    class Default(WorkerEntrypoint):  # type: ignore[no-redef]
+    class Default(WorkerEntrypoint):
         async def fetch(self, request):
             path = urllib.parse.urlparse(str(request.url)).path
             method = str(request.method).upper()

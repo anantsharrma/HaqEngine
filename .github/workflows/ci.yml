@@ -52,7 +52,8 @@ jobs:
           cache: npm
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
       - run: npm ci && npm test && npm run worker
       - name: Prepare browser
         run: |
@@ -60,13 +61,11 @@ jobs:
           bash scripts/ci-browser.sh
       - name: Bundle and test with disposable credentials
         run: |
-          npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
-          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
-          bash scripts/package-worker.sh "$cli"
-          bash scripts/verify-worker.sh "$cli"
+          bash scripts/package-worker.sh
+          bash scripts/verify-worker.sh
       - id: pack
         run: |
-          tar -C candidate -czf candidate.tgz dist index.js wrangler.json
+          tar -C candidate -czf candidate.tgz dist backend pyproject.toml uv.lock wrangler.jsonc
           sha256sum candidate.tgz > candidate.sha256
           echo "digest=$(cut -d' ' -f1 candidate.sha256)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
