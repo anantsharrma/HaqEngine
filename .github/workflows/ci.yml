@@ -28,7 +28,7 @@ jobs:
         run: |
           python -m uvicorn server:app --port 8201 --no-access-log &
           pid=$!
-          trap 'kill "$pid" || true' EXIT
+          trap 'kill "$pid"' EXIT
           curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8201/api/news >/dev/null
           python tests/smoke.py
           kill "$pid"

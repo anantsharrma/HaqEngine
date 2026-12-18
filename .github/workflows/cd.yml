@@ -148,19 +148,18 @@ jobs:
         run: |
           set -euo pipefail
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
-          if "$cli" deployments list --json > "$RUNNER_TEMP/deployments.json" 2>/dev/null; then
-            node -e '
-              const fs=require("node:fs");
-              const raw=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
-              const list=Array.isArray(raw)?raw:(raw.deployments||[]);
-              const versions=(list[0]&&(list[0].versions||[]))||[];
-              const v=versions.find(x=>x.percentage===100)||versions[0];
-              process.stdout.write((v&&(v.version_id||v))||"");
-            ' "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt" || true
-          else
-            : > "$RUNNER_TEMP/prev.txt"
-          fi
-          echo "prev=$(cat "$RUNNER_TEMP/prev.txt")" >> "$GITHUB_OUTPUT"
+          "$cli" deployments list --json > "$RUNNER_TEMP/deployments.json"
+          node -e '
+            const fs=require("node:fs");
+            const raw=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+            const list=Array.isArray(raw)?raw:(raw.deployments||[]);
+            const versions=(list[0]&&(list[0].versions||[]))||[];
+            const v=versions.find(x=>x.percentage===100)||versions[0];
+            process.stdout.write((v&&(v.version_id||v))||"");
+          ' "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt"
+          prev=$(cat "$RUNNER_TEMP/prev.txt")
+          test -n "$prev" || { echo 'No current deployment version found; refusing to deploy without a rollback target.'; exit 1; }
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
       - name: Deploy verified Worker and assets
         id: deploy
         if: steps.head.outputs.current == 'true'
@@ -211,7 +210,7 @@ jobs:
         run: |
           set -euo pipefail
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
-          prev=$(cat "$RUNNER_TEMP/prev.txt" 2>/dev/null || true)
+          prev=$(cat "$RUNNER_TEMP/prev.txt")
           if [[ -n "$prev" ]]; then
             CI=1 "$cli" rollback "$prev" --message "Auto rollback: $SHA failed live verification" --yes
           else
@@ -219,8 +218,11 @@ jobs:
           fi
           url=$(cat "$RUNNER_TEMP/url.txt")
           for attempt in {1..18}; do
-            rev=$(curl -fsS --max-time 10 "$url/api/health" | jq -r .revision || true)
-            if [[ -n "$prev" && "$rev" == "$prev" ]] || [[ -z "$prev" && "$rev" != "$SHA" ]]; then
+            rev=""
+            if health=$(curl -fsS --max-time 10 "$url/api/health"); then
+              rev=$(jq -r .revision <<<"$health")
+            fi
+            if [[ -n "$rev" ]] && { [[ -n "$prev" && "$rev" == "$prev" ]] || [[ -z "$prev" && "$rev" != "$SHA" ]]; }; then
               if [[ -z "$prev" ]]; then prev=$rev; fi
               echo "rolled_back=1" >> "$GITHUB_OUTPUT"
               echo "prev=$prev" >> "$GITHUB_OUTPUT"
