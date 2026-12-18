@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import React from "react";
 
 const orders =
@@ -43,15 +44,17 @@ export function JaipurBus({
       ) : step >= 0 ? (
         <>
           <p>{t(questions[step])}</p>
-          {["yes", "no"].map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => set(answers.map((a, i) => (i === step ? v : a)))}
-            >
-              {t(v === "yes" ? "Yes|हाँ|होय|હા" : "No|नहीं|नाही|ના")}
-            </button>
-          ))}
+          <div className="busChoices">
+            {["yes", "no"].map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => set(answers.map((a, i) => (i === step ? v : a)))}
+              >
+                {t(v === "yes" ? "Yes|हाँ|होय|હા" : "No|नहीं|नाही|ના")}
+              </button>
+            ))}
+          </div>
         </>
       ) : (
         <p>
@@ -74,7 +77,7 @@ export function JaipurBus({
           {t(
             "2026 order and Schedule III form|2026 का आदेश और शिड्यूल III फ़ॉर्म|२०२६ चा आदेश आणि शेड्यूल III अर्ज|૨૦૨૬નો આદેશ અને શિડ્યૂલ III ફોર્મ",
           )}{" "}
-          ↗
+          <ExternalLink aria-hidden="true" size={16} />
         </a>
       </p>
       <a
@@ -82,7 +85,7 @@ export function JaipurBus({
         target="_blank"
         rel="noreferrer"
       >
-        {t("2024 guidelines|2024 के नियम|२०२४ चे नियम|૨૦૨૪ના નિયમો")} ↗
+        {t("2024 guidelines|2024 के नियम|२०२४ चे नियम|૨૦૨૪ના નિયમો")} <ExternalLink aria-hidden="true" size={16} />
       </a>
     </section>
   );

@@ -2,6 +2,13 @@
 import os
 from playwright.sync_api import sync_playwright, expect
 
+def visible_control(control):
+    expect(control).to_be_visible()
+    expect(control).to_have_css("border-top-width","2px")
+    expect(control).to_have_css("border-top-color","rgb(82, 103, 137)")
+    expect(control).to_have_css("background-color","rgb(238, 244, 255)")
+    assert control.bounding_box()["height"] >= 44
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(service_workers="block", viewport={"width": 375, "height": 812})
@@ -79,11 +86,14 @@ with sync_playwright() as playwright:
     assert calls[-1][1]["field"]=="situation"
     assert not page.locator(".finalReview").count()
     button("End voice mode")
+    page.mouse.move(0, 0)
+    visible_control(page.locator(".binaryAnswer").first)
     click("Yes")
     page.locator(".finalReview").wait_for()
     page.locator("nav button").nth(1).click()
     assert not page.locator(".listing .result").count()
     page.locator("nav button").first.click()
+    visible_control(page.locator(".finalReview > label select").first)
     page.locator(".finalReview input").first.fill("39")
     click("Confirm answers")
     assert page.locator("nav .count").inner_text()=="1"
@@ -128,6 +138,8 @@ with sync_playwright() as playwright:
     click("View schemes")
     expect(page.locator(".listing .result")).to_contain_text("More details needed")
     page.locator(".listing .result").click()
+    page.mouse.move(0, 0)
+    visible_control(page.locator(".schemeCheck select"))
     page.locator(".schemeCheck select").select_option("1")
     expect(page.locator(".schemeCheck [role=status]")).to_contain_text("unavailable")
     click("Update answers")
@@ -139,6 +151,15 @@ with sync_playwright() as playwright:
     click("Send")
     card = page.locator(".jaipur")
     expect(card).to_contain_text("regular school")
+    page.mouse.move(0,0)
+    for width in (320, 1280):
+        page.set_viewport_size({"width":width,"height":820})
+        for button in card.locator(".busChoices button").all():
+            visible_control(button)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    card.get_by_text("Yes", exact=True).focus()
+    page.keyboard.press("Tab")
+    expect(card.get_by_text("No", exact=True)).to_have_css("outline-width","3px")
     card.get_by_text("No", exact=True).click()
     expect(card).to_contain_text("outside this check")
     card.get_by_text("Start over", exact=True).click()

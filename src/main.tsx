@@ -782,7 +782,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                     )}
                     {b ? (
                       <select {...props}>
-                        <option value="">—</option>
+                        <option value="">{t("Choose|चुनें|निवडा|પસંદ કરો")}</option>
                         <option value="1">{yes}</option>
                         <option value="0">{no}</option>
                       </select>

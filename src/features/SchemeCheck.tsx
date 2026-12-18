@@ -1,3 +1,4 @@
+import { digits } from "../services/vernacular";
 import React, { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { assessment, numeric, valid, type Extra } from "../services/catalog";
@@ -84,14 +85,14 @@ export function SchemeCheck({
               <input
                 inputMode="decimal"
                 value={values[k] || ""}
-                onChange={(e) => edit({ ...values, [k]: e.target.value })}
+                onChange={(e) => edit({ ...values, [k]: digits(e.target.value) })}
               />
             ) : (
               <select
                 value={values[k] ?? ""}
                 onChange={(e) => edit({ ...values, [k]: e.target.value })}
               >
-                <option value="">—</option>
+                <option value="">{t("Choose|चुनें|निवडा|પસંદ કરો")}</option>
                 <option value="1">{t("Yes|हाँ|होय|હા")}</option>
                 <option value="0">{t("No|नहीं|नाही|ના")}</option>
               </select>

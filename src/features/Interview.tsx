@@ -376,7 +376,7 @@ export function Interview({
                 {binary &&
                   [yes, no].map((x, i) => (
                     <button
-                      className="chip"
+                      className="chip binaryAnswer"
                       disabled={busy}
                       key={x}
                       onClick={() => commit({ [key]: String(1 - i) })}
