@@ -29,6 +29,8 @@ with sync_playwright() as playwright:
             return route.fulfill(json={"sources":[],"clear":False})
         if path=="guest-assistant":
             b=route.request.post_data_json
+            if "Jaipur" in b["message"]:
+                return route.fulfill(json={"scope":"uncovered","facts":{},"uncovered":["Travel"]})
             if b["message"]=="I want solar on my roof":
                 return route.fulfill(json={"scope":"focused","targets":["https://www.pmsuryaghar.gov.in/"],"facts":{"solar":"1","_state":"Maharashtra","_district":"Pune"}})
             if b["message"]=="My pay is stuck":
@@ -130,6 +132,22 @@ with sync_playwright() as playwright:
     expect(page.locator(".schemeCheck [role=status]")).to_contain_text("unavailable")
     click("Update answers")
     expect(page.locator(".listing .result")).to_contain_text("Potential match")
+    assert not errors,errors
+    page.reload()
+    click("Continue as guest")
+    page.locator(".interview .line input").fill("Jaipur mein college jaane ke liye city bus ka kiraya kam ho sakta hai?")
+    click("Send")
+    card = page.locator(".jaipur")
+    expect(card).to_contain_text("regular school")
+    card.get_by_text("No", exact=True).click()
+    expect(card).to_contain_text("outside this check")
+    card.get_by_text("Start over", exact=True).click()
+    for _ in range(3):
+        card.get_by_text("Yes", exact=True).click()
+    expect(card).to_contain_text("1 February 2026")
+    assert "D-6163" in card.locator("a").first.get_attribute("href")
+    page.locator(".lang select").select_option("1")
+    expect(card).to_contain_text("प्रमाणित")
     assert not errors,errors
     browser.close()
     print("Email, voice, contextual follow-up, matched-only results and local file isolation passed")

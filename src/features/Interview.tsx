@@ -1,3 +1,4 @@
+import { JaipurBus, asksJaipurBus } from "./JaipurBus";
 import { digits } from "../services/vernacular";
 import { profileValue } from "../services/profile";
 import { ProfileFields } from "./ProfileFields";
@@ -47,6 +48,7 @@ export function Interview({
   user: any;
   l: number;
 }) {
+  const [jaipur, showJaipur] = useState<string[] | null>(null);
   const [voiceLang, setVoiceLang] = useState<number>();
   React.useEffect(() => setVoiceLang(undefined), [interfaceLang]);
   const l = voiceLang ?? interfaceLang;
@@ -143,6 +145,7 @@ export function Interview({
   }
   async function review(raw = s, responseLang = l) {
     if (!key || busy || !raw.trim()) return;
+    if (asksJaipurBus(raw)) showJaipur(["", "", ""]);
     M("");
     B(true);
     const direct = answer(raw, !!binary);
@@ -252,6 +255,8 @@ export function Interview({
     !opening
   )
     return (
+      <>
+      {jaipur && <JaipurBus t={t} answers={jaipur} set={showJaipur} />}
       <FinalReview
         extras={user.extras}
         facts={pending}
@@ -267,7 +272,7 @@ export function Interview({
           stage(next);
           K([]);
         }}
-      />
+      /></>
     );
   return (
     <div className="checkPage">
@@ -277,6 +282,7 @@ export function Interview({
           "Speak or type in your language. Leave out names, ID numbers and contact details.|बोलें या लिखें। नाम, पहचान संख्या और संपर्क जानकारी न दें।|बोला किंवा लिहा. नाव, ओळख क्रमांक आणि संपर्क तपशील देऊ नका.|બોલો અથવા લખો. નામ, ઓળખ નંબર અને સંપર્કની વિગતો આપશો નહીં.",
         )}
       </p>
+      {jaipur && <JaipurBus t={t} answers={jaipur} set={showJaipur} />}
       <div className="workgrid">
         <section className="panel interview">
           <div className="row">
