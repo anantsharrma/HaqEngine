@@ -60,6 +60,22 @@ export function SchemeCheck({
   const ready = excluded || fields.every((k) => valid(k, values[k]));
   return (
     <div className="schemeCheck">
+      {(fields.includes("kisanClear") || fields.includes("ladkiClear")) && (
+        <a
+          href={
+            fields.includes("kisanClear")
+              ? "https://www.pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines%28English%29.pdf"
+              : "https://ladakibahin.maharashtra.gov.in/LABHARTHI.pdf"
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t(
+            "Review official exclusions before answering (PDF)|पहले अपात्रता की शर्तें पढ़ें (PDF)|आधी अपात्रता तपासा (PDF)|પહેલા ગેરલાયકાત તપાસો (PDF)",
+          )}{" "}
+          ↗
+        </a>
+      )}
       {fields.map((k) => (
         <div key={k}>
           <label>

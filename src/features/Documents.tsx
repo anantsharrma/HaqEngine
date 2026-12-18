@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   requirements,
   description,
+  expiry,
   checkEvidence,
   type Evidence,
 } from "../services/evidence";
@@ -24,14 +25,24 @@ function Check({ kind, l }: { kind: Evidence; l: number }) {
             if (!file) return;
             set("…");
             try {
+              const text = await extract(file);
+              const date = expiry(text);
               set(
-                checkEvidence(kind, await extract(file))
+                date === "expired"
                   ? t(
-                      "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                      "Possible expiry · check renewal before applying|वैधता जाँचें, नवीनीकरण आवश्यक हो सकता है|मुदत तपासा|સમયમર્યાદા તપાસો",
                     )
-                  : t(
-                      "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
-                    ),
+                  : date === "unclear"
+                    ? t(
+                        "Check expiry date manually|तारीख जाँचें|तारीख तपासा|તારીખ તપાસો",
+                      )
+                    : checkEvidence(kind, text)
+                      ? t(
+                          "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                        )
+                      : t(
+                          "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
+                        ),
               );
             } catch {
               set(

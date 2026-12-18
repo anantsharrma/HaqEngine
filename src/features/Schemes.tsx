@@ -10,7 +10,13 @@ import {
   Search,
   ChevronRight,
 } from "lucide-react";
-import { assessment, questions, valid, type Extra } from "../services/catalog";
+import {
+  assessment,
+  resolved,
+  questions,
+  valid,
+  type Extra,
+} from "../services/catalog";
 import { type Facts, translate } from "../rules";
 export function Schemes({
   f,
@@ -33,12 +39,26 @@ export function Schemes({
     [query, Q] = useState("");
   const [selected, select] = useState("");
   const { matches, suggestions } = assessment(f, extras);
+  const answers = resolved(f);
   const results = [...matches, ...suggestions].filter((row) =>
     t(row.title).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <section className="directory">
       <h1>{t("Schemes|योजनाएँ|योजना|યોજનાઓ")}</h1>
+      {f._state === "Maharashtra" &&
+        /^(pune|पुणे|पुणे जिल्हा|પુણે)$/i.test(f._district?.trim() || "") && (
+          <a
+            href="https://pune.gov.in/en/schemes/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t(
+              "Browse Pune district schemes|पुणे जिला योजनाएँ|पुणे जिल्हा योजना|પુણે જિલ્લા યોજનાઓ",
+            )}{" "}
+            ↗
+          </a>
+        )}
       <Coverage matches={results} l={l} />
       <div className="tools">
         <label>
@@ -109,6 +129,20 @@ export function Schemes({
             >
               <summary className="result">{item}</summary>
               <div className="criteria">
+                {r.i === 10 && (
+                  <p>
+                    {t(
+                      "Indicative benefit · ₹6,000 per eligible family per year, paid in three instalments. Count once per household.|अनुमान · ₹6,000 प्रति पात्र परिवार प्रति वर्ष|अंदाज · ₹6,000 प्रति पात्र कुटुंब दरवर्षी|અંદાજ · ₹6,000 પ્રતિ પાત્ર પરિવાર દર વર્ષે",
+                    )}
+                  </p>
+                )}
+                {r.i === 11 && (
+                  <p>
+                    {t(
+                      "Indicative benefit · ₹1,500 per eligible month, up to ₹18,000 for 12 months. Confirm current rate and other benefits.|अनुमान · ₹1,500 प्रति पात्र महीना|अंदाज · ₹1,500 प्रति पात्र महिना|અંદાજ · ₹1,500 પ્રતિ પાત્ર મહિનો",
+                    )}
+                  </p>
+                )}
                 {selected === r.url && <SourceCheck url={r.url} l={l} />}
                 {Object.entries(r.rules).map(([k, b]: any) => (
                   <div key={k}>
@@ -120,9 +154,9 @@ export function Schemes({
                           : t("No|नहीं|नाही|ના")
                         : b.join("–")}
                       　
-                      {!valid(k, f[k])
+                      {!valid(k, answers[k])
                         ? "—"
-                        : +f[k] >= b[0] && +f[k] <= b[1]
+                        : +answers[k] >= b[0] && +answers[k] <= b[1]
                           ? "✓"
                           : "×"}
                     </b>

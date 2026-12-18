@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { translate } from "../rules";
+const labels: Record<string, string> = {
+  income: "Income|आय|उत्पन्न|આવક",
+  age: "Age|आयु|वय|ઉંમર",
+  documents: "Documents|दस्तावेज|कागदपत्रे|દસ્તાવેજો",
+  deadline: "Deadline|अंतिम तिथि|मुदत|સમયમર્યાદા",
+  payment: "Payment|भुगतान|रक्कम|ચુકવણી",
+};
 type Source = {
+  topics?: string[];
   url: string;
   owner: string;
   checked: number;
@@ -64,6 +72,9 @@ export function Coverage({
                 ? t(
                     "Change under review · |बदलाव की समीक्षा · |बदल तपासत आहोत · |ફેરફારની સમીક્ષા · ",
                   )
+                : ""}
+              {s.topics?.length
+                ? s.topics.map((k) => t(labels[k] || k)).join(", ") + " · "
                 : ""}
               {s.failed
                 ? t("Unavailable · |अनुपलब्ध · |अनुपलब्ध · |અનુપલબ્ધ · ")

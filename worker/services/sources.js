@@ -7,6 +7,10 @@ import { ensure } from "../errors.js";
 const national = "https://www.myscheme.gov.in/search";
 const sitemap = "https://www.myscheme.gov.in/sitemap.xml";
 const official = new Set([
+  "pmkisan.gov.in",
+  "www.pmkisan.gov.in",
+  "ladakibahin.maharashtra.gov.in",
+  "pune.gov.in",
   "www.myscheme.gov.in",
   "www.pmsuryaghar.gov.in",
   "pmsuryaghar.gov.in",
@@ -49,6 +53,21 @@ function watch(db, url, owner) {
     db.run("INSERT OR IGNORE INTO watch(url,owner) VALUES(?,?)", url, owner);
 }
 function seed(db) {
+  watch(
+    db,
+    "https://www.pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines%28English%29.pdf",
+    builtins[10].url,
+  );
+  watch(
+    db,
+    "https://ladakibahin.maharashtra.gov.in/LABHARTHI.pdf",
+    builtins[11].url,
+  );
+  watch(
+    db,
+    "https://pune.gov.in/en/scheme/mukhyamantri-majhi-ladki-bahin-yojana/",
+    builtins[11].url,
+  );
   for (const row of builtins) watch(db, row.url, row.url);
   for (const url of [directory, national, sitemap]) watch(db, url, "directory");
   watch(

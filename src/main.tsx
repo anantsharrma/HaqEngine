@@ -1,5 +1,6 @@
+import { people, notices } from "./services/family";
 import { SourceCheck } from "./features/SchemeCheck";
-import { resolved, monitoring } from "./services/catalog";
+import { resolved } from "./services/catalog";
 import { Narrator, silence } from "./features/Narrator";
 import { CloudMic } from "./features/CloudMic";
 import { Schemes } from "./features/Schemes";
@@ -85,21 +86,21 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     [rec, R] = state<any>(),
     [session, reset] = state(0);
   const { matches, complete } = assessment(f, user?.extras);
-  const monitored = monitoring(f, user?.extras).matches;
-  const unread =
-    user?.profile?.inbox?.filter(
-      (item: any) =>
-        item.at > (user.seen || 0) && monitored.some((m) => m.url === item.url),
-    ).length || 0;
+  const [member, choose] = state("self");
+  const active =
+    member === "self" ? user?.profile : user?.profile?.members?.[member];
+  const unread = notices(user?.profile).filter(
+    (item) => item.at > (user?.seen || 0),
+  ).length;
   const changed =
-    user?.profile && JSON.stringify(f) !== JSON.stringify(user.profile.facts);
+    !!active?.facts && JSON.stringify(f) !== JSON.stringify(active.facts);
   const [syncError, setSyncError] = state("");
   const [saving, setSaving] = state(false);
   async function sync() {
     setSaving(true);
     setSyncError("");
     try {
-      const data = await api("save", { facts: f }, user.token);
+      const data = await api("save", { facts: f, member }, user.token);
       update((prev: any) =>
         prev?.token === user.token ? { ...prev, ...data, profile: data } : prev,
       );
@@ -380,6 +381,62 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
           (id >= 0 || tab === 1 || tab === 2 ? "compact" : "")
         }
       >
+        {user?.token && (
+          <div className="familyPicker">
+            <label>
+              {t("Checking for|किसके लिए|कोणासाठी|કોના માટે")}{" "}
+              <select
+                disabled={saving}
+                value={member}
+                onChange={(e) => {
+                  const slot = e.target.value;
+                  if (
+                    (pending ||
+                      text ||
+                      Object.keys(chat).length ||
+                      JSON.stringify(f) !==
+                        JSON.stringify(active?.facts || {})) &&
+                    !confirm(
+                      t(
+                        "Switch profiles and discard this unsaved conversation?|बिना सहेजे प्रोफ़ाइल बदलें?|न जतन करता प्रोफाइल बदलायचे?|સાચવ્યા વિના પ્રોફાઇલ બદલવી છે?",
+                      ),
+                    )
+                  )
+                    return;
+                  choose(slot);
+                  F(
+                    (slot === "self"
+                      ? user.profile
+                      : user.profile?.members?.[slot]
+                    )?.facts || {},
+                  );
+                  S("");
+                  D(null);
+                  V(2);
+                  K([]);
+                  stage(null);
+                  setChat({});
+                  setSyncError("");
+                  reset(session + 1);
+                  go(0);
+                }}
+              >
+                {Object.entries(people).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {member !== "self" && (
+              <small>
+                {t(
+                  "Answer as this person with their permission. Saved answers are visible in this account.|उनकी अनुमति से उनकी ओर से उत्तर दें।|त्यांच्या संमतीने उत्तरे द्या.|તેમની સંમતિથી જવાબ આપો.",
+                )}
+              </small>
+            )}
+          </div>
+        )}
         {user?.notified === false && (
           <p role="alert">
             Signed in. We could not deliver the sign-in notice.
@@ -748,7 +805,13 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         {tab === 2 &&
           (worker ? (
             user.token ? (
-              <Tracking user={user} f={f} update={update} t={t} />
+              <Tracking
+                member={member}
+                user={user}
+                f={f}
+                update={update}
+                t={t}
+              />
             ) : (
               <p>
                 {t(

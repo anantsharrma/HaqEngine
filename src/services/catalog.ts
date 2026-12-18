@@ -2,6 +2,19 @@ import { residence } from "./profile.ts";
 import { assess, labels, portals, schemes, type Facts } from "../rules.ts";
 export const questions = {
   ...labels,
+  farmland:
+    "Does your farmer family own cultivable land in the land records?|क्या परिवार के नाम खेती योग्य जमीन दर्ज है?|कुटुंबाच्या नावावर लागवडयोग्य जमीन आहे का?|પરિવારના નામે ખેતીલાયક જમીન છે?",
+  kisanClear:
+    "Have you checked that no PM-KISAN family exclusion applies, including tax, higher pensions, public office and specified professions?|क्या परिवार पर पीएम किसान की कोई अपात्रता लागू नहीं होती?|कुटुंबाला पीएम किसान अपात्रतेची अट लागू नाही हे तपासले का?|પરિવારને પીએમ કિસાનની કોઈ ગેરલાયકાત લાગુ નથી તે તપાસ્યું છે?",
+  mhResident:
+    "Are you a Maharashtra resident?|क्या आप महाराष्ट्र की निवासी हैं?|तुम्ही महाराष्ट्राच्या रहिवासी आहात का?|શું તમે મહારાષ્ટ્રનાં રહેવાસી છો?",
+  ladkiGroup:
+    "Married, widowed, divorced, abandoned, destitute or the one unmarried woman applying in the family?|विवाहित, विधवा, तलाकशुदा, परित्यक्ता, निराश्रित या परिवार की एक अविवाहित आवेदक?|विवाहित, विधवा, घटस्फोटित, परित्यक्ता, निराधार किंवा कुटुंबातील एक अविवाहित अर्जदार?|પરિણીત, વિધવા, છૂટાછેડા લીધેલ, ત્યક્તા, નિરાધાર કે પરિવારમાં એક અપરિણીત અરજદાર?",
+  linkedBank:
+    "Do you have your own Aadhaar-linked bank account?|क्या आपका अपना आधार से जुड़ा बैंक खाता है?|तुमचे आधारशी जोडलेले स्वतःचे खाते आहे का?|તમારું આધાર સાથે જોડાયેલું બેંક ખાતું છે?",
+  ladkiClear:
+    "Have you ruled out all Ladki Bahin exclusions including family tax, government employment, vehicles and overlapping benefits?|क्या आपने लाडकी बहिण योजना की सभी अपात्रता शर्तें जाँच ली हैं और कोई लागू नहीं है?|लाडकी बहीण योजनेची कोणतीही अपात्रता लागू नाही हे तपासले का?|લાડકી બહેનની કોઈ ગેરલાયકાત લાગુ નથી તે તપાસ્યું છે?",
+
   solar:
     "Are you looking to install rooftop solar?|क्या आप छत पर सोलर लगाना चाहते हैं?|छतावर सौर यंत्रणा बसवायची आहे का?|શું તમે છત પર સોલાર લગાવવા માગો છો?",
   grid: "Does the home have a residential grid connection?|क्या घर में घरेलू बिजली कनेक्शन है?|घरात घरगुती वीज जोडणी आहे का?|ઘરે ઘરેલુ વીજ જોડાણ છે?",
@@ -158,6 +171,29 @@ export function screen(input: Facts, extras: Extra[] = []) {
       },
       rev: 1,
     },
+
+    {
+      title: "PM-KISAN · Farm support|पीएम किसान|पीएम किसान|પીએમ કિસાન",
+      url: "https://pmkisan.gov.in/",
+      rules: { farmland: [1, 1], kisanClear: [1, 1], tax: [0, 0] },
+      rev: 1,
+    },
+    {
+      title:
+        "Maharashtra · Majhi Ladki Bahin|महाराष्ट्र · माझी लाडकी बहीण|महाराष्ट्र · माझी लाडकी बहीण|મહારાષ્ટ્ર · લાડકી બહેન",
+      url: "https://ladakibahin.maharashtra.gov.in/",
+      rules: {
+        woman: [1, 1],
+        age: [21, 65],
+        mhResident: [1, 1],
+        houseIncome: [0, 250000],
+        ladkiGroup: [1, 1],
+        linkedBank: [1, 1],
+        ladkiClear: [1, 1],
+        tax: [0, 0],
+      },
+      rev: 1,
+    },
     ...extras,
   ];
   for (const x of extra) {
@@ -185,11 +221,17 @@ export function assessment(input: Facts, extras: Extra[] = []) {
     .filter((row) =>
       targets
         ? targets.includes(row.url)
-        : row.i === 7
-          ? f.solar === "1"
-          : row.i === 8 || row.i === 9
-            ? f.postMatric === "1" || f._work === "Student"
-            : true,
+        : row.i === 10
+          ? f._work === "Farmer" || f.farmland === "1"
+          : row.i === 11
+            ? f.mhResident === "1" ||
+              f._state === "Maharashtra" ||
+              f._domicile === "Maharashtra"
+            : row.i === 7
+              ? f.solar === "1"
+              : row.i === 8 || row.i === 9
+                ? f.postMatric === "1" || f._work === "Student"
+                : true,
     );
   const needed = new Set<string>();
   for (const row of rows) {

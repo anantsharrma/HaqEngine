@@ -1,5 +1,15 @@
 // These checks identify likely document types only. Never use them as proof of authenticity.
 const checks = {
+  landRecord: [
+    "Land record",
+    "land record|khatauni|khasra|सातबारा|7/12",
+    "survey|plot|owner|area|गट|क्षेत्र",
+  ],
+  residence: [
+    "Residence evidence",
+    "domicile|residen|अधिवास|रहिवासी",
+    "maharashtra|महाराष्ट्र",
+  ],
   electricity: [
     "Domestic electricity bill",
     "electricity|discom|विद्युत",
@@ -66,6 +76,8 @@ export const requirements: Evidence[][] = [
   ["electricity", "bank"],
   ["study", "income", "category", "bank"],
   ["study", "income", "category", "bank"],
+  ["landRecord", "bank"],
+  ["residence", "income", "bank"],
 ];
 export const description = (key: Evidence) => checks[key][0];
 export function checkEvidence(key: Evidence, text: string) {
@@ -79,4 +91,25 @@ export function checkEvidence(key: Evidence, text: string) {
       .slice(1)
       .every((pattern) => new RegExp(pattern, "i").test(normalized))
   );
+}
+
+// Only labelled expiry dates, in day-first or ISO format. Ambiguous OCR stays manual.
+export function expiry(text: string, today = new Date()) {
+  const m = text.match(
+    /(?:valid (?:up ?to|until|till|through)|expir(?:y|ation)(?: date)?|expires(?: on)?)\s*[:.-]?\s*(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})\b/i,
+  );
+  if (!m) return;
+  const [, a, b, c] = m;
+  const [d, y] = a.length === 4 ? [c, a] : [a, c];
+  if (y.length !== 4 || d.length > 2) return "unclear";
+  const end = new Date(+y, +b - 1, +d);
+  if (
+    end.getFullYear() !== +y ||
+    end.getMonth() !== +b - 1 ||
+    end.getDate() !== +d
+  )
+    return "unclear";
+  return end < new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    ? "expired"
+    : "current";
 }

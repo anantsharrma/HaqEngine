@@ -88,6 +88,20 @@ assert.equal(
 );
 await post("seen", { seen: saved.checked }, 200, token);
 assert.deepEqual((await post("rescan", {}, 200, token)).inbox, saved.inbox);
+await post("save", { facts, member: "__proto__" }, 400, token);
+const family = await post(
+  "save",
+  { facts: { age: "68" }, member: "parent1" },
+  200,
+  token,
+);
+assert.deepEqual(family.facts, facts);
+assert.deepEqual(family.members.parent1.facts, { age: "68" });
+assert.deepEqual(
+  (await post("rescan", {}, 200, token)).members,
+  family.members,
+);
+
 await post("logout", {}, 200, token);
 await post("rescan", {}, 401, token);
 const user = await post("login", account, 200);

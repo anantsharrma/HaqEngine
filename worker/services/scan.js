@@ -1,3 +1,4 @@
+import { people } from "../../src/services/family.ts";
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { cycle, gates } from "../config.js";
 import { monitoring, valid } from "../../src/services/catalog.ts";
@@ -90,12 +91,20 @@ export async function notify(db, sec, env, row) {
   else if (res.ok)
     db.run("UPDATE accounts SET pending=0 WHERE endpoint=?", row.endpoint);
 }
-export async function scan(db, sec, row, facts, now = Date.now()) {
+export async function scan(
+  db,
+  sec,
+  row,
+  facts,
+  now = Date.now(),
+  member = "self",
+) {
+  ensure(typeof member === "string" && Object.hasOwn(people, member), 400);
   const prev = row.vault
     ? await sec.open(row.id, row.vault)
     : { matches: [], inbox: [] };
-  const f = facts ?? prev.facts;
-  const { matches: results, complete } = monitoring(f, reviewed(db));
+  const extras = reviewed(db);
+  let total = 0;
   const revisions = new Map(
     db
       .run(
@@ -103,40 +112,60 @@ export async function scan(db, sec, row, facts, now = Date.now()) {
       )
       .map((x) => [x.owner, x.stamp]),
   );
-  const matches = results.map(
-    (r) =>
-      r.url +
-      "#" +
-      r.rev +
-      (revisions.has(r.url) ? "@" + revisions.get(r.url) : ""),
-  );
-  const fresh = results
-    .filter((r, i) => !prev.matches.includes(matches[i]))
-    .map((r) => ({
-      title: r.title,
-      url: r.url,
-      at: now,
-      sourceChange: revisions.has(r.url),
-    }));
-  const retained = new Map(prev.inbox.map((item) => [item.url, item]));
-  const current = results.flatMap((r) =>
-    retained.has(r.url) && !fresh.some((item) => item.url === r.url)
-      ? [retained.get(r.url)]
-      : [],
-  );
-  const data = {
-    facts: f,
-    complete,
-    matches,
-    inbox: [...fresh, ...current].sort((a, b) => b.at - a.at).slice(0, 20),
+  function refresh(slot, prev) {
+    const f = slot === member && facts != null ? facts : prev?.facts;
+    if (!f) return;
+    const { matches: results, complete } = monitoring(f, extras);
+    const matches = results.map(
+      (r) =>
+        r.url +
+        "#" +
+        r.rev +
+        (revisions.has(r.url) ? "@" + revisions.get(r.url) : ""),
+    );
+    const fresh = results
+      .filter((r, i) => !prev?.matches?.includes(matches[i]))
+      .map((r) => ({
+        title: r.title,
+        url: r.url,
+        at: now,
+        sourceChange: revisions.has(r.url),
+      }));
+    const retained = new Map(
+      (prev?.inbox || []).map((item) => [item.url, item]),
+    );
+    const current = results.flatMap((r) =>
+      retained.has(r.url) && !fresh.some((item) => item.url === r.url)
+        ? [retained.get(r.url)]
+        : [],
+    );
+    total += fresh.length;
+    return {
+      facts: f,
+      complete,
+      matches,
+      inbox: [...fresh, ...current].sort((a, b) => b.at - a.at).slice(0, 20),
+    };
+  }
+  const data = refresh("self", prev) || {
+    matches: [],
+    inbox: [],
+    complete: false,
   };
+  const members = {};
+  for (const slot of Object.keys(people)) {
+    if (slot === "self") continue;
+    const result = refresh(slot, prev.members?.[slot]);
+    if (result) members[slot] = result;
+  }
+  if (Object.keys(members).length) data.members = members;
   const encrypted = await sec.seal(row.id, data);
   const updated = db.run(
     "UPDATE accounts SET vault=?,checked=?,due=?,pending=CASE WHEN ? AND subscription IS NOT NULL THEN 1 ELSE pending END WHERE id=? AND vault IS ? RETURNING id",
     encrypted,
     now,
     now + cycle,
-    facts == null && row.due > 0 && row.due <= now ? 1 : fresh.length,
+    facts == null && row.due > 0 && row.due <= now ? 1 : total,
     row.id,
     row.vault,
   );

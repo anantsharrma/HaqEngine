@@ -1,12 +1,15 @@
+import { notices, people } from "../services/family";
 import React, { useState } from "react";
 import { api } from "../services/api";
 import { monitoring } from "../services/catalog";
 export function Tracking({
+  member,
   user,
   f,
   update,
   t,
 }: {
+  member?: string;
   user: any;
   f: Record<string, string>;
   update: (x: any) => void;
@@ -55,7 +58,7 @@ export function Tracking({
       } else {
         const data = await api(
           action,
-          action === "save" ? { facts: f } : {},
+          action === "save" ? { facts: f, member } : {},
           user.token,
         );
         update((prev: any) =>
@@ -138,20 +141,19 @@ export function Tracking({
         )}
       </div>
       <p role="status">{busy ? "…" : msg}</p>
-      {user.profile?.inbox
-        ?.filter((item: any) => current.matches.some((m) => m.url === item.url))
-        .map((item: any, i: number) => (
-          <div className="notice" key={i}>
-            <a href={item.url} target="_blank" rel="noreferrer">
-              {t(item.title)} ↗{" "}
-              {item.sourceChange &&
-                t(
-                  "· Source changed, verify rules|· नियम जाँचें|· नियम तपासा|· નિયમો તપાસો",
-                )}
-            </a>
-            <span>{new Date(item.at).toLocaleDateString()}</span>
-          </div>
-        ))}
+      {notices(user.profile).map((item: any, i: number) => (
+        <div className="notice" key={i}>
+          <a href={item.url} target="_blank" rel="noreferrer">
+            {item.member !== "self" && t(people[item.member]) + " · "}
+            {t(item.title)} ↗{" "}
+            {item.sourceChange &&
+              t(
+                "· Source changed, verify rules|· नियम जाँचें|· नियम तपासा|· નિયમો તપાસો",
+              )}
+          </a>
+          <span>{new Date(item.at).toLocaleDateString()}</span>
+        </div>
+      ))}
       <details className="danger">
         <summary>{t("Account settings|खाता सेटिंग|खाते सेटिंग|ખાતા સેટિંગ")}</summary>
         <button onClick={() => run("delete")}>

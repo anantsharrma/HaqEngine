@@ -1,3 +1,4 @@
+import { changedTopics } from "../services/changes.js";
 import { profileValue } from "../../src/services/profile.ts";
 import {
   discover,
@@ -81,6 +82,14 @@ export async function route(db, env, request, path, b) {
           status,
           checked,
           changed,
+          ...(changed && owner !== "directory"
+            ? {
+                topics: changedTopics(
+                  db.get("previous:" + url),
+                  db.get("excerpt:" + url),
+                ),
+              }
+            : {}),
           failed,
         }),
       ),
@@ -218,7 +227,10 @@ export async function route(db, env, request, path, b) {
       400,
       "Check age, household size and answers",
     );
-    return { ...(await scan(db, sec, row, f)), extras: reviewed(db) };
+    return {
+      ...(await scan(db, sec, row, f, Date.now(), b.member)),
+      extras: reviewed(db),
+    };
   }
   if (path === "rescan") {
     limit(db, "rescan:" + row.id, 6);
