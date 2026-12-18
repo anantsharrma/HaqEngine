@@ -149,17 +149,20 @@ jobs:
           set -euo pipefail
           cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
           cd "$RUNNER_TEMP/release"
-          curl -fsS --max-time 12 https://haqengine.anantsharrmaa.workers.dev/api/health | jq -er '.revision | select(test("^[0-9a-f]{40}$"))' > "$RUNNER_TEMP/old-sha.txt"
+          curl -fsS --retry 2 --max-time 12 https://haqengine.anantsharrmaa.workers.dev/api/health > "$RUNNER_TEMP/health.json"
+          jq -er 'select(.status=="ok") | .revision | strings | select(test("^[a-zA-Z0-9._-]{1,100}$"))' "$RUNNER_TEMP/health.json" > "$RUNNER_TEMP/old-sha.txt"
+          if grep -qx local "$RUNNER_TEMP/old-sha.txt"; then echo "::warning::Previous build lacks Git metadata. Check for a competing Workers Builds integration."; fi
           "$cli" deployments list --json > "$RUNNER_TEMP/deployments.json"
-          node -e '
+          cat > "$RUNNER_TEMP/active.cjs" <<'JS'
             const fs=require("node:fs");
-            const raw=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+            const raw=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
             const list=Array.isArray(raw)?raw:(raw.deployments||[]);
             list.sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on));
             const versions=(list[0]&&(list[0].versions||[]))||[];
             const v=versions.find(x=>x.percentage===100);
             process.stdout.write((v&&(v.version_id||v))||"");
-          ' "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt"
+          JS
+          node "$RUNNER_TEMP/active.cjs" "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt"
           prev=$(cat "$RUNNER_TEMP/prev.txt")
           test -n "$prev" || { echo 'No current deployment version found; refusing to deploy without a rollback target.'; exit 1; }
           echo "prev=$prev" >> "$GITHUB_OUTPUT"
@@ -228,7 +231,9 @@ jobs:
               rev=$(jq -r .revision <<<"$health")
             fi
             if [[ -n "$old_sha" && "$rev" == "$old_sha" ]]; then
-              if [[ -z "$prev" ]]; then prev=$rev; fi
+              "$cli" deployments list --json > "$RUNNER_TEMP/restored.json"
+              restored=$(node "$RUNNER_TEMP/active.cjs" "$RUNNER_TEMP/restored.json")
+              if [[ "$restored" != "$prev" ]]; then sleep 5; continue; fi
               echo "rolled_back=1" >> "$GITHUB_OUTPUT"
               echo "prev=$prev" >> "$GITHUB_OUTPUT"
               echo "Rolled back to $prev; live health confirmed." >> "$GITHUB_STEP_SUMMARY"
