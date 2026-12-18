@@ -5,23 +5,24 @@ import os
 import re
 import unicodedata
 
-_DATA_PATH = os.path.join(os.path.dirname(__file__), "data.json")
-with open(_DATA_PATH, encoding="utf-8") as _fh:
-    _DATA = json.load(_fh)
+try:
+    from .data import DATA
+except ImportError:  # pragma: no cover - Worker runtime loads modules flat
+    from data import DATA
 
-langs = _DATA["langs"]
-names = _DATA["names"]
-labels = _DATA["labels"]
-dates = _DATA.get("dates", [])
-schemes = _DATA["schemes"]
-portals = _DATA["portals"]
-sources = _DATA.get("sources", [])
-questions = _DATA["questions"]
-numeric = _DATA["numeric"]
-extras = _DATA["extras"]
-states = _DATA["states"]
-profileFields = _DATA["profileFields"]
-profileKeys = _DATA.get("profileKeys", [])
+langs = DATA["langs"]
+names = DATA["names"]
+labels = DATA["labels"]
+dates = DATA.get("dates", [])
+schemes = DATA["schemes"]
+portals = DATA["portals"]
+sources = DATA.get("sources", [])
+questions = DATA["questions"]
+numeric = DATA["numeric"]
+extras = DATA["extras"]
+states = DATA["states"]
+profileFields = DATA["profileFields"]
+profileKeys = DATA.get("profileKeys", [])
 
 
 def translate(lang):
