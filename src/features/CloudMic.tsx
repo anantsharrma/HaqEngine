@@ -217,6 +217,7 @@ function Session({
           }
         } catch (e) {
           if (!live.current || paused.current) return;
+          setTypedFallback(true);
           if ((e as { code?: number })?.code === 429) {
             setNote(
               t(
@@ -235,6 +236,7 @@ function Session({
               : "",
           );
           if (unheard && tries.current++ < 1) {
+            setTypedFallback(false);
             void record();
             return;
           }

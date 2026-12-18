@@ -32,8 +32,11 @@ if [ "$ready" != 1 ]; then
   fail
 fi
 node --env-file=.env "$root/tests/http/worker_api.mjs"
+# Browser scenarios share the HTTP tests' loopback address and 60-second quota.
+next_window=$((SECONDS + 61))
 python "$root/tests/worker_smoke.py"
 python "$root/tests/conversation.py"
 python "$root/tests/upgrade.py"
 python "$root/tests/read_aloud.py"
+if (( SECONDS < next_window )); then sleep "$((next_window - SECONDS))"; fi
 python "$root/tests/features.py"

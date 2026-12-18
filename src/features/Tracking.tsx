@@ -1,4 +1,4 @@
-import { notices, people } from "../services/family";
+import { notices } from "../services/family";
 import React, { useState } from "react";
 import { api } from "../services/api";
 import { monitoring } from "../services/catalog";
@@ -144,7 +144,7 @@ export function Tracking({
       {notices(user.profile).map((item: any, i: number) => (
         <div className="notice" key={i}>
           <a href={item.url} target="_blank" rel="noreferrer">
-            {item.member !== "self" && t(people[item.member]) + " · "}
+            {item.member !== "self" && (user.family?.connected?.find((c: any) => "link:" + c.id === item.member)?.label || t("Family|परिवार|कुटुंब|પરિવાર")) + " · "}
             {t(item.title)} ↗{" "}
             {item.sourceChange &&
               t(

@@ -7,7 +7,7 @@ export const people: Record<string, string> = {
   child2: "Child 2|बच्चा 2|मूल 2|બાળક 2",
 };
 export function notices(profile: any) {
-  return Object.keys(people)
+  return ["self", ...Object.keys(profile?.members || {}).filter(k => k.startsWith("link:"))]
     .flatMap((member) =>
       (
         (member === "self" ? profile : profile?.members?.[member])?.inbox || []

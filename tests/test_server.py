@@ -95,7 +95,7 @@ def test_parity_backend_and_fallbacks(tmp_path, monkeypatch):
 def test_python_worker_backend_flow():
     import asyncio
     import base64
-    from backend.main import make_local_handler
+    from backend.local_handler import make_local_handler
     from backend.store import SqliteSql, database
 
     class Conf(dict):

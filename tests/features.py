@@ -436,6 +436,7 @@ with sync_playwright() as playwright:
     responsive(page, "tracking")
 
     # Rescan after reload keeps the dashboard populated; the session survives the reload.
+    assert page.evaluate("localStorage.getItem('haq_session') === null && !!sessionStorage.getItem('haq_session')")
     page.reload()
     expect(page.locator(".accountMenu > summary")).to_be_visible()
     page.locator("nav button").last.click()
@@ -465,7 +466,7 @@ with sync_playwright() as playwright:
     page.locator("input[placeholder='Admin token']").fill(token)
     page.get_by_text("Open queue", exact=True).click()
     expect(page.locator(".sourceDiff")).to_contain_text("Review the official page")
-    assert page.locator(".sourceDiff input[type=search], .sourceDiff input:not([type])").count() >= 0
+    assert not page.locator(".sourceDiff").get_by_text(token, exact=False).count()
     responsive(page, "staff")
 
     assert not errors, errors

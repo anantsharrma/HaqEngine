@@ -1,246 +1,255 @@
-"""Cloudflare Python Worker entry: FastAPI app, Durable Object store and API gateway."""
+from family import family, unlink
+from identity import session
+from assistant import help_user
+from sources import staff, verify, coverage, recover, tick
+from assistant import assistant, read, speech, audio_response
+import asgi
+from workers import WorkerEntrypoint, DurableObject, Response as WorkerResponse
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
+from urllib.parse import urlsplit
+from storage import Store, check, now, digest
+from identity import authenticate, endpoint, alert
+from eligibility import scan
+import hmac
 
-import inspect
-import json
-import urllib.parse
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
-from fastapi import FastAPI
 
-try:
-    from .env import env_get
-    from .errors import Problem, Reply, failure, reply
-    from .routes import route
-    from .security import now_ms
-    from .services import (
-        alertCrash,
-        alertEdgeCrash,
-        audioResponse,
-        crashReport,
-        recoverSource,
-        seed,
-        tick,
+def reply(data, status=200):
+    return JSONResponse(
+        data,
+        status_code=status,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-HaqEngine-Backend": "FastAPI",
+        },
     )
-    from .store import DoSql, Store, database
-except ImportError:  # pragma: no cover - Worker runtime loads modules flat
-    from env import env_get
-    from errors import Problem, Reply, failure, reply
-    from routes import route
-    from security import now_ms
-    from services import (
-        alertCrash,
-        alertEdgeCrash,
-        audioResponse,
-        crashReport,
-        recoverSource,
-        seed,
-        tick,
-    )
-    from store import DoSql, Store, database
-
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-def _revision(env):
-    return env_get(env, "RELEASE_SHA") or "local"
+@app.exception_handler(HTTPException)
+async def problem(req, exc):
+    return reply({"error": exc.detail}, exc.status_code)
 
 
 @app.get("/api/health")
-def health():
-    return {"status": "ok", "revision": "local"}
+async def health(request: Request):
+    db = request.scope["env"]
+    return reply({"status": "ok", "revision": db.var("RELEASE_SHA")})
 
 
-async def _maybe(value):
-    if inspect.isawaitable(value):
-        return await value
-    return value
+@app.get("/api/audio")
+async def audio(request: Request):
+    return await audio_response(request.scope["env"], request)
 
 
-async def _read_json(request):
-    body = await _maybe(request.text())
-    parsed = json.loads(body) if body else None
-    if not isinstance(parsed, dict):
-        raise Problem(400, "Invalid request")
-    return parsed
-
-
-def _header(request, name):
+@app.post("/api/{path:path}")
+async def api(path: str, request: Request):
+    db = request.scope["env"]
     try:
-        return request.headers.get(name)
+        return reply(await dispatch(db, path, request))
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("api-error", type(e).__name__)
+        await alert(db, "server")
+        return reply({"error": "Service unavailable"}, 503)
+
+
+async def dispatch(db, path, request):
+    auth = request.headers.get("authorization", "")
+    ip = db.sign("ip:" + request.headers.get("cf-connecting-ip", "local"))
+    db.limit(ip, 80)
+    if path == "source-retry":
+        check(
+            db.var("ADMIN_TOKEN")
+            and hmac.compare_digest(
+                auth.encode(),
+                (
+                    "Bearer " + digest("source-recovery-v1:" + db.var("ADMIN_TOKEN"))
+                ).encode(),
+            ),
+            403,
+        )
+        return await recover(db, request)
+    check(request.headers.get("content-type") == "application/json", 405)
+    maximum = 910000 if path in ("speech", "guest-speech") else 8192
+    check(int(request.headers.get("content-length", maximum + 1)) <= maximum, 413)
+    try:
+        b = await request.json()
     except Exception:
-        return None
-
-
-def _reply_obj(result):
-    if isinstance(result, Reply):
+        check(False)
+    check(isinstance(b, dict))
+    if path in ("login", "register") or path.startswith("email/"):
+        return await authenticate(db, path, b, ip)
+    if path.startswith("staff/"):
+        db.limit("staff" + ip, 10)
+        check(
+            len(db.var("ADMIN_TOKEN")) >= 24
+            and hmac.compare_digest(
+                auth.encode(), ("Bearer " + db.var("ADMIN_TOKEN")).encode()
+            ),
+            403,
+            "Access denied",
+        )
+        return await staff(db, path, b)
+    if path == "client-error":
+        db.limit("client-error:" + ip, 6)
+        check(isinstance(b.get("message"), str) and b["message"].strip())
+        await alert(db, "client")
+        return {"ok": True}
+    if path == "coverage":
+        return coverage(db)
+    if path == "verify-scheme":
+        db.limit("official:" + ip, 12, 600000)
+        db.limit("official-total", 90)
+        return await verify(db, b.get("url"))
+    if path == "guest-help":
+        db.limit("guest-chat:" + ip, 12, 600000)
+        return await help_user(db, b)
+    if path == "guest-assistant":
+        db.limit("guest-chat:" + ip, 12, 600000)
+        return await assistant(db, b)
+    if path == "guest-speech":
+        db.limit("guest-mic:" + ip, 24, 600000)
+        return await speech(db, b, ip)
+    check(auth.startswith("Bearer "), 401, "Sign in again")
+    row = db.one(
+        "SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.account WHERE token=? AND expires>?",
+        digest(auth[7:]),
+        now(),
+    )
+    check(row, 401, "Sign in again")
+    uid = row["id"]
+    if path == "resume":
+        return await session(db, row, auth[7:])
+    if path.startswith("family/"):
+        return await family(db, row, path, b)
+    if path == "help":
+        db.limit("ai" + uid, 12)
+        return await help_user(db, b)
+    if path == "read":
+        return await read(db, b, uid)
+    if path == "speech":
+        return await speech(db, b, uid)
+    if path == "assistant":
+        db.limit("ai" + uid, 12)
+        return await assistant(db, b)
+    if path == "updates":
+        if not row.get("vault") or row.get("checked") == b.get("checked"):
+            return dict(changed=False)
+        return dict(
+            changed=True,
+            profile=await db.open(uid, row["vault"]),
+            extras=db.reviewed(),
+            due=row["due"],
+            checked=row["checked"],
+        )
+    if path == "seen":
+        t = b.get("seen")
+        check(type(t) == int and 0 < t <= (row.get("checked") or 0))
+        db.run(
+            "INSERT INTO receipts VALUES(?,?) ON CONFLICT(account) DO UPDATE SET seen=max(seen,excluded.seen)",
+            uid,
+            t,
+        )
+    elif path == "save":
+        db.limit("save:" + uid, 20)
+        check(isinstance(b.get("facts"), dict))
+        member = b.get("member", "self")
+        result = await scan(db, row, b["facts"], member)
+        if member != "self":
+            other = db.one("SELECT * FROM accounts WHERE id=?", member[5:])
+            check(other, 403)
+            await scan(db, other, b["facts"], "link:" + uid)
         return result
-    return reply(result if result is not None else {})
+    elif path == "rescan":
+        db.limit("rescan:" + uid, 6)
+        check(row.get("vault"), 400, "Save answers first")
+        return await scan(db, row)
+    elif path == "test-push":
+        check(row.get("subscription"), 400, "Enable push first")
+        db.limit("test:" + uid, 2, 600000)
+        db.run("UPDATE accounts SET pending=1 WHERE id=?", uid)
+    elif path == "push":
+        sub = b.get("subscription")
+        if sub is None:
+            db.run(
+                "UPDATE accounts SET subscription=NULL,endpoint=NULL,pending=0 WHERE id=?",
+                uid,
+            )
+        else:
+            check(db.var("VAPID_CONTACT"), 503)
+            hashed = digest(endpoint(sub))
+            sealed = await db.seal("push:" + uid, sub)
+            db.run(
+                "UPDATE accounts SET subscription=NULL,endpoint=NULL,pending=0 WHERE endpoint=?",
+                hashed,
+            )
+            db.run(
+                "UPDATE accounts SET subscription=?,endpoint=? WHERE id=?",
+                sealed,
+                hashed,
+                uid,
+            )
+    elif path in ("logout", "delete"):
+        db.run("DELETE FROM sessions WHERE account=?", uid)
+        if path == "delete":
+            for item in db.run(
+                "SELECT requester,target FROM links WHERE requester=? OR target=?",
+                uid,
+                uid,
+            ):
+                await unlink(
+                    db,
+                    uid,
+                    item["target"] if item["requester"] == uid else item["requester"],
+                )
+            db.run("DELETE FROM receipts WHERE account=?", uid)
+            db.run("DELETE FROM challenges WHERE account=?", uid)
+            db.run("DELETE FROM accounts WHERE id=?", uid)
+    else:
+        check(False, 404)
+    return dict(ok=True)
 
 
-class _Handler:
-    """Shared request handling used by the Durable Object."""
+class Registry(DurableObject):
+    def __init__(self, ctx, env):
+        super().__init__(ctx, env)
+        self.db = Store(ctx, env)
 
-    def __init__(self, store, env):
-        self.store = store
-        self.env = env
-
-    async def handle(self, request):
-        path = urllib.parse.urlparse(str(request.url)).path
-        method = str(request.method).upper()
-        headers = request.headers
+    async def run_scan(self):
         try:
-            if path == "/api/source-retry" and method == "POST":
-                return _reply_obj(await recoverSource(self.store, self.env, request))
-            if path == "/api/audio" and method == "GET":
-                site = (headers.get("Sec-Fetch-Site") or "").lower()
-                if site in ("cross-site", "same-site"):
-                    return reply({}, 403)
-                return _reply_obj(await audioResponse(self.store, self.env, request))
-            if not path.startswith("/api/"):
-                raise Problem(404, "Not found")
-            content_type = headers.get("Content-Type") or ""
-            if method != "POST" or content_type != "application/json":
-                raise Problem(405, "Method not allowed")
-            length_header = headers.get("Content-Length")
-            length = int(length_header) if length_header is not None else 99999
-            limit_size = 910000 if path in ("/api/speech", "/api/guest-speech") else 8192
-            if length > limit_size:
-                raise Problem(413, "Request too large")
-            body = await _read_json(request)
-            if headers.get("CF-Ray") and path == "/api/coverage" and not self.store.get("watchInitialized"):
-                await tick(self.store, self.env)
-            result = await route(self.store, self.env, request, path[5:], body)
-            return _reply_obj(result)
-        except Problem as e:
-            return failure(e)
-        except Exception as error:
-            print("worker-error", repr(error))
-            try:
-                report = crashReport({"kind": "server", "message": str(error), "stack": "", "url": path})
-                await alertCrash(self.store, self.env, "server", report)
-            except Exception:
-                pass
-            return failure(error)
+            await tick(self.db)
+        except Exception:
+            await alert(self.db, "scheduler")
+            raise
+
+    async def fetch(self, request):
+        return await asgi.fetch(app, request, self.db)
 
 
-def _to_response(result):
-    try:
-        from workers import Response
+class Default(WorkerEntrypoint):
+    async def scheduled(self, controller):
+        await self.registry().run_scan()
 
-        return Response(result.json_bytes(), status=result.status, headers=result.headers)
-    except Exception:
-        return result
+    def registry(self):
+        return self.env.STORE.get(self.env.STORE.idFromName("haq-demo-v1"))
 
-
-def make_local_handler(store, env):
-    handler = _Handler(store, env)
-
-    async def handle(method, path, body=None, headers=None):
-        class LocalRequest:
-            def __init__(self):
-                self.method = method
-                self.url = "http://127.0.0.1" + path
-                self._body = json.dumps(body if body is not None else {}).encode("utf-8")
-                self._headers = {k.lower(): v for k, v in (headers or {}).items()}
-                if "content-type" not in self._headers:
-                    self._headers["content-type"] = "application/json"
-                if "content-length" not in self._headers:
-                    self._headers["content-length"] = str(len(self._body))
-
-            @property
-            def headers(self):
-                return _CaseHeaders(self._headers)
-
-            async def text(self):
-                return self._body.decode("utf-8")
-
-            async def json(self):
-                return json.loads(self._body.decode("utf-8"))
-
-        return await handler.handle(LocalRequest())
-
-    return handle
-
-
-class _CaseHeaders:
-    def __init__(self, values):
-        self._values = values
-
-    def get(self, name, default=None):
-        return self._values.get(str(name).lower(), default)
-
-
-try:  # Cloudflare Python Workers runtime
-    from workers import DurableObject
-
-    class Registry(DurableObject):
-        def __init__(self, ctx, env):
-            self.ctx = ctx
-            self.env = env
-            self.db = database(DoSql(ctx.storage.sql))
-            self.handler = _Handler(self.db, env)
-
-        async def runScan(self):
-            revision = _revision(self.env)
-            if self.db.get("seedRevision") != revision:
-                seed(self.db)
-                self.db.set("seedRevision", revision)
-            if not self.db.get("watchInitialized"):
-                self.db.set("watchInitialized", 1)
-                self.db.set("last", now_ms())
-            await tick(self.db, self.env)
-            return {"ok": True}
-
-        async def fetch(self, request):
-            result = await self.handler.handle(request)
-            if isinstance(result, Reply):
-                return _to_response(result)
-            return result
-
-    def _registry(env):
-        stub = env_get(env, "STORE")
-        return stub.get(stub.idFromName("haq-demo-v1"))
-
-    from workers import WorkerEntrypoint
-
-    class Default(WorkerEntrypoint):
-        async def fetch(self, request):
-            path = urllib.parse.urlparse(str(request.url)).path
-            method = str(request.method).upper()
-            try:
-                if path == "/api/health" and method == "GET":
-                    return _to_response(reply({"status": "ok", "revision": _revision(self.env)}))
-                if path.startswith("/api/"):
-                    origin = _header(request, "Origin")
-                    site = (_header(request, "Sec-Fetch-Site") or "").lower()
-                    parsed = urllib.parse.urlparse(str(request.url))
-                    if (origin and origin != parsed.scheme + "://" + parsed.netloc) or site == "cross-site":
-                        return _to_response(reply({}, 403))
-                    return await _registry(self.env).fetch(request)
-                if path in ("/admin", "/admin.html", "/review.js"):
-                    return _to_response(reply("Unavailable", 404))
-            except Problem as e:
-                return _to_response(failure(e))
-            except Exception as error:
-                print("edge-error", repr(error))
-                try:
-                    await alertEdgeCrash(self.env, crashReport({"kind": "edge", "message": str(error)}))
-                except Exception:
-                    pass
-                return _to_response(failure(error))
-            assets = env_get(self.env, "ASSETS")
-            if assets is not None:
-                return await assets.fetch(request)
-            return _to_response(reply("Not found", 404))
-
-        async def scheduled(self, controller=None, *args):
-            try:
-                await _registry(self.env).runScan()
-            except Exception as error:
-                try:
-                    await alertEdgeCrash(self.env, crashReport({"kind": "scheduler", "message": str(error)}))
-                except Exception:
-                    pass
-                raise
-
-except ImportError:  # pragma: no cover - local CPython
-    pass
+    async def fetch(self, request):
+        url = urlsplit(request.url)
+        if url.path.startswith("/api/"):
+            if request.headers.get("Origin") not in (
+                None,
+                "",
+                f"{url.scheme}://{url.netloc}",
+            ):
+                return WorkerResponse(
+                    "{}", status=403, headers={"Cache-Control": "no-store"}
+                )
+            return await self.registry().fetch(request)
+        if url.path in ("/admin", "/admin.html", "/review.js"):
+            return WorkerResponse("Unavailable", status=404)
+        return await self.env.ASSETS.fetch(request)

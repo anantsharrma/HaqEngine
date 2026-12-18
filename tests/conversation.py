@@ -98,6 +98,10 @@ with sync_playwright() as playwright:
     page.locator(".proofRow input").first.set_input_files({"name":"invalid.pdf","mimeType":"application/pdf","buffer":b"unreadable file"})
     page.get_by_text("Unreadable or unsupported file").wait_for()
     assert len(calls)==before and not errors,errors
+    # BFCache restores use the same privacy reset as inactivity.
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    expect(page.get_by_text("Continue as guest", exact=True)).to_be_visible()
+    assert page.evaluate("sessionStorage.getItem('haq_session') === null")
     page.reload()
     click("Continue as guest")
     page.locator(".interview .line input").fill("My pay is stuck")

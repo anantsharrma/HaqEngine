@@ -973,7 +973,9 @@ function Start() {
   const [ready, setReady] = state(!worker);
   React.useEffect(() => {
     if (!worker) return;
-    const saved = localStorage.getItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    if (location.hash === "#staff") return;
+    const saved = sessionStorage.getItem(TOKEN_KEY);
     if (!saved) {
       setReady(true);
       return;
@@ -983,7 +985,7 @@ function Start() {
       .then((session) => {
         if (alive) update({ ...session, token: saved });
       })
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .catch(() => sessionStorage.removeItem(TOKEN_KEY))
       .finally(() => alive && setReady(true));
     return () => {
       alive = false;
@@ -1007,6 +1009,7 @@ function Session() {
     const clear = () => {
       window.speechSynthesis?.cancel();
       warning(false);
+      clearSession();
       restart((n) => n + 1);
     };
     const arm = () => {

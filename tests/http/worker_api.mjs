@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 const root = "http://127.0.0.1:8794/api/";
 const health = await fetch(root + "health");
 assert.equal(health.status, 200);
+assert.equal(health.headers.get("x-haqengine-backend"), "FastAPI");
 assert.deepEqual(await health.json(), {
   status: "ok",
   revision: process.env.GITHUB_SHA,
@@ -111,7 +112,7 @@ const invited = await post(
   user.token,
 );
 assert.equal(invited.status, "pending");
-assert.equal(invited.connected, true);
+assert.equal("connected" in invited, false, "invites must not disclose account existence");
 const pending = (await post("resume", {}, 200, partnerToken)).family.pending;
 assert.equal(pending.length, 1);
 assert.equal(pending[0].label, "Main user");
@@ -133,6 +134,11 @@ assert.ok(
   Object.keys(partnerView.members || {}).some((k) => k.startsWith("link:")),
 );
 await post("family/remove", { id: connected[0].id }, 200, user.token);
+for (const credential of [user.token, partnerToken]) {
+  const view = await post("resume", {}, 200, credential);
+  assert.deepEqual(view.profile.members ?? {}, {});
+  assert.deepEqual(view.family.connected, []);
+}
 await post(
   "save",
   { facts: { age: "66" }, member: "link:" + connected[0].id },
@@ -142,6 +148,7 @@ await post(
 await post("delete", {}, 200, partnerToken);
 await post("delete", {}, 200, user.token);
 await post("login", account, 401);
+assert.ok((await post("coverage", {}, 200)).sources.length >= 25);
 console.log("Worker HTTP contracts and account isolation passed");
 assert.equal((await post("email/status", {}, 200)).enabled, false);
 await post("email/start", { email: "test@example.org" }, 503);
