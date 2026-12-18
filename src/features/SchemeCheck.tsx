@@ -1,7 +1,13 @@
 import { digits } from "../services/vernacular";
 import React, { useEffect, useState } from "react";
 import { api } from "../services/api";
-import { assessment, numeric, valid, type Extra } from "../services/catalog";
+import {
+  jaipurUrl,
+  assessment,
+  numeric,
+  valid,
+  type Extra,
+} from "../services/catalog";
 import { questionText } from "../services/prompts";
 import { translate, type Facts } from "../rules";
 import { Narrator } from "./Narrator";
@@ -61,6 +67,7 @@ export function SchemeCheck({
   const ready = excluded || fields.every((k) => valid(k, values[k]));
   return (
     <div className="schemeCheck">
+      {url === jaipurUrl && <SourceCheck url={url} l={l} />}
       {(fields.includes("kisanClear") || fields.includes("ladkiClear")) && (
         <a
           href={
@@ -85,7 +92,9 @@ export function SchemeCheck({
               <input
                 inputMode="decimal"
                 value={values[k] || ""}
-                onChange={(e) => edit({ ...values, [k]: digits(e.target.value) })}
+                onChange={(e) =>
+                  edit({ ...values, [k]: digits(e.target.value) })
+                }
               />
             ) : (
               <select
@@ -108,7 +117,9 @@ export function SchemeCheck({
           )}
         </p>
       )}
-      {ready && !excluded && <SourceCheck url={url} l={l} />}
+      {url !== jaipurUrl && ready && !excluded && (
+        <SourceCheck url={url} l={l} />
+      )}
       {needed.length > 0 && (
         <button
           className="primary"

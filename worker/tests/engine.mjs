@@ -400,6 +400,9 @@ import {
 import { questions } from "../../src/services/catalog.ts";
 import { questionText } from "../../src/services/prompts.ts";
 test("every localized prompt plays without a local voice, caches and supports byte ranges", async (t) => {
+  // Simulate users reading the catalogue over time, preserving the 48/minute limit.
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
   const { db, env } = demo();
   env.SARVAM_API_KEY = "fake";
   let hits = 0;
@@ -424,6 +427,7 @@ test("every localized prompt plays without a local voice, caches and supports by
         "https://test.invalid/api/audio?field=" + field + "&lang=" + lang;
       if (lang)
         assert.notEqual(questionText(field, lang), questionText(field, 0));
+      clock += 2000;
       const old = hits;
       assert.equal(
         (await audioResponse(db, env, new Request(url))).status,

@@ -79,6 +79,14 @@ const facts = {
   bank: "1",
   debit: "1",
 };
+const busURL="https://transport.rajasthan.gov.in/content/transportportal/en/jaipur-bus/offce-orders/traffic-orders.html";
+const busFacts={_focus:busURL,_discovery:"1",busRegular:"1",busRoute:"1",busService:"1",busDay:"1",busDistance:"75"};
+const sources=(await post("coverage",{},200)).sources.filter(r=>r.owner===busURL);
+assert.ok(sources.some(r=>r.url.includes("D-6163")) && sources.some(r=>r.url===busURL));
+const busSave=await post("save",{facts:busFacts},200,token);
+assert.equal(busSave.inbox[0].url,busURL);
+assert.deepEqual((await post("rescan",{},200,token)).matches,busSave.matches);
+assert.deepEqual((await post("save",{facts:{...busFacts,busDistance:"76"}},200,token)).matches,[]);
 const saved = await post("save", { facts }, 200, token);
 assert.equal(saved.due - saved.checked, 72 * 3600000);
 assert.equal(saved.inbox.length, 2);

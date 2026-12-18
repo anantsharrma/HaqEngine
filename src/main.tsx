@@ -501,6 +501,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         )}
         {worker && tab === 3 && complete && (
           <Schemes
+            documents={()=>go(1)}
             change={F}
             f={f}
             l={l}

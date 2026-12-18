@@ -1,6 +1,18 @@
 import { residence } from "./profile.ts";
 import { assess, labels, portals, schemes, type Facts } from "../rules.ts";
+export const jaipurUrl =
+  "https://transport.rajasthan.gov.in/content/transportportal/en/jaipur-bus/offce-orders/traffic-orders.html";
 export const questions = {
+  busRegular:
+    "Are you a regular school, college or university student in Jaipur? Coaching alone and distance learning do not count.|क्या आप जयपुर में स्कूल, कॉलेज या विश्वविद्यालय के नियमित विद्यार्थी हैं? सिर्फ कोचिंग या दूरस्थ पढ़ाई मान्य नहीं है।|तुम्ही जयपूरमध्ये शाळा, महाविद्यालय किंवा विद्यापीठात नियमित विद्यार्थी आहात का? फक्त शिकवणी किंवा दूरस्थ शिक्षण मान्य नाही.|શું તમે જયપુરની શાળા, કૉલેજ કે યુનિવર્સિટીના નિયમિત વિદ્યાર્થી છો? માત્ર કોચિંગ કે દૂરસ્થ અભ્યાસ માન્ય નથી.",
+  busRoute:
+    "Is this trip between your Jaipur home and your school or college?|क्या यह सफ़र जयपुर में घर और शिक्षण संस्थान के बीच है?|हा प्रवास जयपूरमधील घर आणि शिक्षणसंस्था यांदरम्यान आहे का?|શું આ મુસાફરી જયપુરમાં ઘર અને શિક્ષણ સંસ્થા વચ્ચે છે?",
+  busDistance:
+    "One-way distance from home to your institution in km?|घर से शिक्षण संस्थान की एक तरफ़ की दूरी कितने किमी है?|घरापासून शिक्षणसंस्थेपर्यंतचे एकेरी अंतर किती किमी आहे?|ઘરથી શિક્ષણ સંસ્થા સુધીનું એક તરફનું અંતર કેટલા કિમી છે?",
+  busService:
+    "Do you take an ordinary non-AC JCTSL city bus?|क्या आप JCTSL की साधारण नॉन-एसी सिटी बस लेते हैं?|तुम्ही JCTSL च्या साध्या नॉन-एसी बसने जाता का?|શું તમે JCTSLની સામાન્ય નોન-એસી સિટી બસમાં જાઓ છો?",
+  busDay:
+    "Is it a teaching day with no government or declared education holiday?|क्या उस दिन पढ़ाई है और कोई सरकारी या घोषित शैक्षणिक छुट्टी नहीं है?|त्या दिवशी वर्ग आहेत आणि शासकीय किंवा जाहीर शैक्षणिक सुट्टी नाही ना?|શું તે દિવસે વર્ગ છે અને સરકારી કે જાહેર કરેલી શૈક્ષણિક રજા નથી?",
   ...labels,
   farmland:
     "Does your farmer family own cultivable land in the land records?|क्या परिवार के नाम खेती योग्य जमीन दर्ज है?|कुटुंबाच्या नावावर लागवडयोग्य जमीन आहे का?|પરિવારના નામે ખેતીલાયક જમીન છે?",
@@ -62,6 +74,7 @@ export const numeric = [
   "house",
   "family",
   "children",
+  "busDistance",
 ];
 export function valid(k: string, v: unknown) {
   if (!Object.hasOwn(questions, k) || typeof v !== "string") return false;
@@ -194,6 +207,19 @@ export function screen(input: Facts, extras: Extra[] = []) {
       },
       rev: 1,
     },
+    {
+      title:
+        "Jaipur city bus · Student concession (JCTSL)|जयपुर सिटी बस · विद्यार्थी किराया छूट (JCTSL)|जयपूर शहर बस · विद्यार्थी सवलत (JCTSL)|જયપુર સિટી બસ · વિદ્યાર્થી ભાડામાં છૂટ (JCTSL)",
+      url: jaipurUrl,
+      rules: {
+        busRegular: [1, 1],
+        busRoute: [1, 1],
+        busDistance: [0.01, 75],
+        busService: [1, 1],
+        busDay: [1, 1],
+      },
+      rev: 20260201,
+    },
     ...extras,
   ];
   for (const x of extra) {
@@ -221,17 +247,21 @@ export function assessment(input: Facts, extras: Extra[] = []) {
     .filter((row) =>
       targets
         ? targets.includes(row.url)
-        : row.i === 10
-          ? f._work === "Farmer" || f.farmland === "1"
-          : row.i === 11
-            ? f.mhResident === "1" ||
-              f._state === "Maharashtra" ||
-              f._domicile === "Maharashtra"
-            : row.i === 7
-              ? f.solar === "1"
-              : row.i === 8 || row.i === 9
-                ? f.postMatric === "1" || f._work === "Student"
-                : true,
+        : row.url === jaipurUrl
+          ? f.busRegular !== undefined ||
+            (f._work === "Student" &&
+              /^(jaipur|जयपुर|जयपूर|જયપુર)$/i.test(f._district || ""))
+          : row.i === 10
+            ? f._work === "Farmer" || f.farmland === "1"
+            : row.i === 11
+              ? f.mhResident === "1" ||
+                f._state === "Maharashtra" ||
+                f._domicile === "Maharashtra"
+              : row.i === 7
+                ? f.solar === "1"
+                : row.i === 8 || row.i === 9
+                  ? f.postMatric === "1" || f._work === "Student"
+                  : true,
     );
   const needed = new Set<string>();
   for (const row of rows) {

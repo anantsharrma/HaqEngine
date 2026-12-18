@@ -1,3 +1,5 @@
+import { BusOrders } from "./JaipurBus";
+import { jaipurUrl } from "../services/catalog";
 import React, { useState } from "react";
 import {
   requirements,
@@ -23,7 +25,7 @@ function Check({
   return (
     <div className="proofRow">
       <label>
-        {description(kind)}
+        {t(description(kind))}
         <input
           type="file"
           disabled={result === "…"}
@@ -50,9 +52,13 @@ function Check({
                           "Income differs from your answer. Check the year and whose income is shown.|आय अलग है। वर्ष और व्यक्ति जाँचें।|उत्पन्न वेगळे आहे. वर्ष व व्यक्ती तपासा.|આવક અલગ છે. વર્ષ અને વ્યક્તિ તપાસો.",
                         )
                       : checkEvidence(kind, text)
-                        ? t(
-                            "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
-                          )
+                        ? kind === "scheduleIII"
+                          ? t(
+                              "Form detected. Check filled details, signature and institution seal manually.|फ़ॉर्म मिला। भरी जानकारी, हस्ताक्षर और मुहर खुद जाँचें।|माहिती, सही व शिक्का तपासा.|વિગતો, સહી અને સિક્કો તપાસો.",
+                            )
+                          : t(
+                              "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                            )
                         : t(
                             "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
                           ),
@@ -92,6 +98,7 @@ export function Documents({
       {matches.map((m) => (
         <details key={m.url} open={matches.length === 1}>
           <summary>{t(m.title)}</summary>
+          {m.url === jaipurUrl && <BusOrders t={t} />}
           {requirements[m.i]?.map((kind) => (
             <Check
               expected={m.i === 8 ? facts.guardianIncome : facts.houseIncome}

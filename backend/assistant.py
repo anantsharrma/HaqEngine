@@ -214,6 +214,7 @@ async def assistant(db, b):
     x = await generate(
         db,
         SYSTEM
+        + " For travel to school or college by Jaipur city bus, target the JCTSL concession in catalogue. Leave busRegular, busService, busRoute, busDistance and busDay unanswered unless explicit. Do not guess the operator, exact distance from a range, or holiday status. "
         + " Ask your follow-up in "
         + language_name
         + ". Use everyday spoken words, short sentences and the script of that language. Understand code-switching and Romanised Indian languages. Explain unfamiliar terms simply. Keep JSON keys and canonical location and work values unchanged.",

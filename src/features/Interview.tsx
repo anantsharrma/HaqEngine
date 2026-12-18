@@ -1,4 +1,5 @@
-import { JaipurBus, asksJaipurBus } from "./JaipurBus";
+import { jaipurUrl } from "../services/catalog";
+import { asksJaipurBus } from "./JaipurBus";
 import { digits } from "../services/vernacular";
 import { profileValue } from "../services/profile";
 import { ProfileFields } from "./ProfileFields";
@@ -48,7 +49,6 @@ export function Interview({
   user: any;
   l: number;
 }) {
-  const [jaipur, showJaipur] = useState<string[] | null>(null);
   const [voiceLang, setVoiceLang] = useState<number>();
   React.useEffect(() => setVoiceLang(undefined), [interfaceLang]);
   const l = voiceLang ?? interfaceLang;
@@ -107,9 +107,13 @@ export function Interview({
           ? t(
               "Let’s check your documents|दस्तावेज़ जाँचें|कागदपत्रे तपासूया|દસ્તાવેજ તપાસો",
             )
-          : t(
-              "Your screening is complete|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
-            ));
+          : suggestions.length
+            ? t(
+                "Open a scheme to finish checking eligibility|पात्रता की जाँच पूरी करने के लिए योजना खोलें|पात्रता तपासण्यासाठी योजना उघडा|પાત્રતા તપાસવા યોજના ખોલો",
+              )
+            : t(
+                "Your screening is complete|नीचे अपने परिणाम देखें|खाली निकाल पहा|નીચે પરિણામ જુઓ",
+              ));
   const binary = key && !opening && !numeric.includes(key);
   const yes = t("Yes|हाँ|होय|હા"),
     no = t("No|नहीं|नाही|ના");
@@ -145,7 +149,6 @@ export function Interview({
   }
   async function review(raw = s, responseLang = l) {
     if (!key || busy || !raw.trim()) return;
-    if (asksJaipurBus(raw)) showJaipur(["", "", ""]);
     M("");
     B(true);
     const direct = answer(raw, !!binary);
@@ -156,6 +159,7 @@ export function Interview({
       else if (opening && /^\d{1,3}$/.test(raw.trim())) facts.age = raw.trim();
       return facts;
     };
+    const bus = asksJaipurBus(raw);
     let found: Facts = {};
     let chatNext: Conversation = { needs: chat.needs, gaps: chat.gaps };
     let broad = false;
@@ -177,7 +181,18 @@ export function Interview({
           },
           user.token,
         );
-        found = data.facts;
+        found = { ...data.facts };
+        if (bus || data.targets?.includes(jaipurUrl)) {
+          const targets = [jaipurUrl, ...(data.targets || [])].filter((url) =>
+            validFocus(url, user.extras),
+          );
+          data.targets = [...new Set(targets)].slice(0, 12);
+          data.scope = "focused";
+          data.question = "";
+          data.uncovered = [];
+          data.search = [];
+          data.needs = [];
+        }
         const focus = data.targets?.join("|");
         if (data.scope === "focused" && validFocus(focus, user.extras))
           found._focus = focus;
@@ -205,7 +220,7 @@ export function Interview({
           return;
         }
         if (!Object.keys(found).length) guide(true);
-      } else found = basic();
+      } else found = bus ? { ...basic(), _focus: jaipurUrl } : basic();
     } catch (e) {
       if ((e as { code?: number })?.code === 400) {
         S(raw);
@@ -216,7 +231,7 @@ export function Interview({
         );
         return;
       }
-      found = basic();
+      found = bus ? { ...basic(), _focus: jaipurUrl } : basic();
       if (!Object.keys(found).length) {
         S(raw);
         M(
@@ -256,23 +271,23 @@ export function Interview({
   )
     return (
       <>
-      {jaipur && <JaipurBus t={t} answers={jaipur} set={showJaipur} />}
-      <FinalReview
-        extras={user.extras}
-        facts={pending}
-        chat={chat}
-        t={t}
-        onSave={(next) => {
-          setChat({});
-          save(next);
-          stage(null);
-          K([]);
-        }}
-        onChange={(next) => {
-          stage(next);
-          K([]);
-        }}
-      /></>
+        <FinalReview
+          extras={user.extras}
+          facts={pending}
+          chat={chat}
+          t={t}
+          onSave={(next) => {
+            setChat({});
+            save(next);
+            stage(null);
+            K([]);
+          }}
+          onChange={(next) => {
+            stage(next);
+            K([]);
+          }}
+        />
+      </>
     );
   return (
     <div className="checkPage">
@@ -282,7 +297,6 @@ export function Interview({
           "Speak or type in your language. Leave out names, ID numbers and contact details.|बोलें या लिखें। नाम, पहचान संख्या और संपर्क जानकारी न दें।|बोला किंवा लिहा. नाव, ओळख क्रमांक आणि संपर्क तपशील देऊ नका.|બોલો અથવા લખો. નામ, ઓળખ નંબર અને સંપર્કની વિગતો આપશો નહીં.",
         )}
       </p>
-      {jaipur && <JaipurBus t={t} answers={jaipur} set={showJaipur} />}
       <div className="workgrid">
         <section className="panel interview">
           <div className="row">
@@ -675,7 +689,9 @@ function FinalReview({
               <input
                 inputMode="decimal"
                 value={v}
-                onChange={(e) => edit({ ...edits, [k]: digits(e.target.value) })}
+                onChange={(e) =>
+                  edit({ ...edits, [k]: digits(e.target.value) })
+                }
               />
             ) : (
               <select

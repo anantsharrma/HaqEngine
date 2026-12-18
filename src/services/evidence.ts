@@ -1,5 +1,16 @@
 // These checks identify likely document types only. Never use them as proof of authenticity.
 const checks = {
+  studentCard: [
+    "Student ID or smart card|विद्यार्थी पहचान पत्र या स्मार्ट कार्ड|विद्यार्थी ओळखपत्र किंवा स्मार्ट कार्ड|વિદ્યાર્થી ઓળખપત્ર કે સ્માર્ટ કાર્ડ",
+    "student|विद्यार्थी|छात्र|વિદ્યાર્થી|smart card",
+    "identity|id card|roll no|enrol|admission no|पहचान|परिचय|ओळख|ઓળખ",
+  ],
+  scheduleIII: [
+    "Institution-certified Schedule III|संस्थान से प्रमाणित शिड्यूल III|संस्थेने प्रमाणित केलेले शेड्यूल III|સંસ્થાએ પ્રમાણિત કરેલું શિડ્યૂલ III",
+    "schedule[ -]*(iii|3)|शिड्यूल|शेड्यूल|શિડ્યૂલ",
+    "student|institution|विद्यार्थी|छात्र|વિદ્યાર્થી",
+  ],
+
   landRecord: [
     "Land record",
     "land record|khatauni|khasra|सातबारा|7/12",
@@ -78,6 +89,7 @@ export const requirements: Evidence[][] = [
   ["study", "income", "category", "bank"],
   ["landRecord", "bank"],
   ["residence", "income", "bank"],
+  ["studentCard", "scheduleIII"],
 ];
 export const description = (key: Evidence) => checks[key][0];
 export function checkEvidence(key: Evidence, text: string) {

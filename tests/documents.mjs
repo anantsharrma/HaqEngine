@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requirements, checkEvidence } from "../src/services/evidence.ts";
 test("each built-in scheme has evidence checks; mismatched documents stay unconfirmed", () => {
-  assert.equal(requirements.length, 12);
+  assert.equal(requirements.length, 13);
   for (const fields of requirements)
     for (const key of fields)
       assert(!checkEvidence(key, "An unrelated document with text"));
@@ -33,4 +33,25 @@ test("income reconciliation only compares explicit annual amounts", async () => 
   assert(!incomeConflict("Annual income: 2.5 lakh", "250000"));
   assert(!incomeConflict("वार्षिक आय: २,५०,०००", "250000"));
   assert(!incomeConflict("Monthly income: 12000", "250000"));
+});
+test("Jaipur has separate evidence checks for the ID and Schedule III", () => {
+  assert(
+    checkEvidence(
+      "studentCard",
+      "Student Identity Card, Roll No. 12345, Jaipur College",
+    ),
+  );
+  assert(
+    checkEvidence(
+      "scheduleIII",
+      "SCHEDULE-III Name of Student Seal of the Institution",
+    ),
+  );
+  assert(
+    !checkEvidence(
+      "studentCard",
+      "Schedule III Name of student and institution",
+    ),
+  );
+  assert(!checkEvidence("scheduleIII", "College student identity card"));
 });

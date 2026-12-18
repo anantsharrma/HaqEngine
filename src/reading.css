@@ -317,7 +317,6 @@ html .reading :focus-visible {
 
 /* Keep answer controls identifiable before hover, including on touchscreens. */
 .interview button.binaryAnswer,
-.jaipur button,
 .finalReview select,
 .schemeCheck select,
 .field select {
@@ -328,31 +327,19 @@ html .reading :focus-visible {
   min-height: 46px;
   font-weight: 600;
 }
-.interview button.binaryAnswer,
-.jaipur button {
+.interview button.binaryAnswer {
   min-width: 6rem;
   padding: 10px 18px;
-}
-.jaipur .busChoices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-block: 16px;
-}
-.jaipur .busChoices button {
-  flex: 1 1 6rem;
 }
 .jaipur {
   margin-block: 1rem;
 }
 .interview button.binaryAnswer:hover,
-.jaipur button:hover,
 :is(.finalReview, .schemeCheck, .field) select:hover {
   background-color: #dce8ff;
   border-color: #204bbd;
 }
 .interview button.binaryAnswer:focus-visible,
-.jaipur button:focus-visible,
 :is(.finalReview, .schemeCheck, .field) select:focus-visible {
   outline: 3px solid #173ead;
   outline-offset: 3px;

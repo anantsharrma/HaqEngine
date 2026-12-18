@@ -8,6 +8,7 @@ const national = "https://www.myscheme.gov.in/search";
 const sitemap = "https://www.myscheme.gov.in/sitemap.xml";
 const maha = "https://mahadbt.maharashtra.gov.in/Home/Index";
 const official = new Set([
+  "transport.rajasthan.gov.in",
   "mahadbt.maharashtra.gov.in",
   "www.mahadbt.maharashtra.gov.in",
   "pmkisan.gov.in",

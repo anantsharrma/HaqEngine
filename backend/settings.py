@@ -44,7 +44,12 @@ DDL = [
     "KEY(requester,target))",
     "CREATE INDEX IF NOT EXISTS links_target ON links(target)",
 ]
+JCTSL = next(row["url"] for row in CATALOG if "busRegular" in (row.get("rules") or {}))
+ORDERS = "https://transport.rajasthan.gov.in/content/dam/transport/jaipurbus/pdf/TrafficOrders/"
 WATCH = [
+    [JCTSL, JCTSL],
+    [ORDERS + "D-6163%20Student%20Concession%20Order%2007.01.26.pdf", JCTSL],
+    [ORDERS + "Student%20Conn.%20Guidelines.pdf", JCTSL],
     ["https://mahadbt.maharashtra.gov.in/Home/Index", "directory"],
     [
         "https://www.pib.gov.in/FactsheetDetails.aspx?Id=150832&lang=3&reg=48",

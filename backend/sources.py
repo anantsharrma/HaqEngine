@@ -1,7 +1,7 @@
-import json, re, hashlib
+import json, re, hashlib, asyncio
 from urllib.parse import urljoin, urlsplit
 from html.parser import HTMLParser
-from settings import WATCH, CATALOG, QUESTIONS
+from settings import WATCH, CATALOG, QUESTIONS, JCTSL
 from storage import check, digest, b64, now
 from eligibility import valid, scan, CYCLE
 from identity import notify
@@ -37,11 +37,11 @@ def safe(url):
 
 
 def seed(db):
-    if db.get("pythonSeed") == db.var("RELEASE_SHA"):
+    if db.get("catalogSeed-v2") == db.var("RELEASE_SHA"):
         return
     for url, owner in WATCH:
         db.run("INSERT OR IGNORE INTO watch(url,owner) VALUES(?,?)", url, owner)
-    db.put("pythonSeed", db.var("RELEASE_SHA"))
+    db.put("catalogSeed-v2", db.var("RELEASE_SHA"))
 
 
 def report(db):
@@ -50,11 +50,11 @@ def report(db):
         r["status"] = (
             "Review change"
             if r["changed"]
-            else "Unavailable"
-            if r["failed"]
-            else "Checked"
-            if r["checked"]
-            else "Queued"
+            else (
+                "Unavailable"
+                if r["failed"]
+                else "Checked" if r["checked"] else "Queued"
+            )
         )
     return out
 
@@ -88,7 +88,7 @@ class Links(HTMLParser):
             href = dict(attrs).get("href")
             self.active = None
             if href:
-                url = urljoin(self.base, href).split("#")[0]
+                url = urljoin(self.base, href.strip().replace(" ", "%20")).split("#")[0]
                 if safe(url):
                     self.active = url
                     self.links.setdefault(url, "")
@@ -235,6 +235,10 @@ def inspect(db, row, final, data):
                 )
                 count += 1
         elif re.search(r"\.pdf(?:\?|$)", target, re.I):
+            if owner == JCTSL and not re.search(
+                r"student|concession|विद्यार्थ|रियायत", target + " " + title, re.I
+            ):
+                continue
             db.run("INSERT OR IGNORE INTO watch(url,owner) VALUES(?,?)", target, owner)
             docs.append(target)
     check(owner != "directory" or count > 0)
@@ -326,13 +330,13 @@ async def verify(db, url):
         )
     )
     seed(db)
-    for row in db.run(
+    pending = db.run(
         "SELECT * FROM watch WHERE owner=? AND ((failed=1 AND due<=?) OR (failed=0 AND checked<?)) ORDER BY (url=owner) DESC,checked LIMIT 3",
         url,
         now(),
         now() - 900000,
-    ):
-        await refresh(db, row)
+    )
+    await asyncio.gather(*(refresh(db, row) for row in pending))
     rows = db.run("SELECT url,checked,failed,changed FROM watch WHERE owner=?", url)
     return dict(
         sources=rows,
@@ -346,10 +350,11 @@ async def verify(db, url):
 
 async def discover(db):
     seed(db)
-    for row in db.run(
+    pending = db.run(
         "SELECT * FROM watch WHERE due<=? ORDER BY due,checked LIMIT 8", now()
-    ):
-        await refresh(db, row)
+    )
+    for start in range(0, len(pending), 3):
+        await asyncio.gather(*(refresh(db, row) for row in pending[start : start + 3]))
     db.put("last", now())
 
 

@@ -78,6 +78,16 @@ def evaluate(facts, extras):
         if r["url"] not in focused:
             if not broad:
                 continue
+            if (
+                "busRegular" in (r.get("rules") or {})
+                and "busRegular" not in f
+                and not (
+                    f.get("_work") == "Student"
+                    and f.get("_district", "").lower()
+                    in ("jaipur", "जयपुर", "जयपूर", "જયપુર")
+                )
+            ):
+                continue
             if i == 7 and f.get("solar") != "1":
                 continue
             if (

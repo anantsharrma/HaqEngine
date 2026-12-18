@@ -262,6 +262,8 @@ def assessment(inp, extra_extras=None):
         item["i"] = i
         if targets:
             keep = row["url"] in targets
+        elif "busRegular" in (row.get("rules") or {}):
+            keep = "busRegular" in f or (f.get("_work")=="Student" and f.get("_district","").lower() in ("jaipur","जयपुर","जयपूर","જયપુર"))
         elif i == 10:
             keep = f.get("_work") == "Farmer" or f.get("farmland") == "1"
         elif i == 11:

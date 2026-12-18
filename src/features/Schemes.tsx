@@ -1,3 +1,5 @@
+import { BusOrders } from "./JaipurBus";
+import { jaipurUrl } from "../services/catalog";
 import { SchemeCheck, SourceCheck } from "./SchemeCheck";
 import { Coverage } from "./Coverage";
 import React, { useState } from "react";
@@ -24,6 +26,7 @@ export function Schemes({
   extras,
   open,
   change,
+  documents,
 
   statuses,
 }: {
@@ -32,6 +35,7 @@ export function Schemes({
   extras: Extra[];
   open: (i: number) => void;
   change: (v: Facts) => void;
+  documents?: () => void;
 
   statuses: Record<string, string>;
 }) {
@@ -129,6 +133,12 @@ export function Schemes({
             >
               <summary className="result">{item}</summary>
               <div className="criteria">
+                {r.url === jaipurUrl && <BusOrders t={t} />}
+                {documents && (
+                  <button className="primary" onClick={documents}>
+                    {t("Check documents|दस्तावेज़ जाँचें|कागदपत्रे तपासा|દસ્તાવેજ તપાસો")}
+                  </button>
+                )}
                 {r.i === 10 && (
                   <p>
                     {t(
