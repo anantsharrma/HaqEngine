@@ -3,35 +3,66 @@
 import re
 import secrets
 
-from .catalog import valid, validFocus, profileValue
-from .env import env_get
-from .errors import Problem, ensure, reply
-from .security import digest, limit, now_ms, random_token, security
-from .services import (
-    ADDRESS_PATTERN,
-    alertCrash,
-    approve,
-    candidateSearch,
-    changedTopics,
-    crashReport,
-    deliver,
-    discover,
-    extract,
-    help,
-    mailReady,
-    offlineExtract,
-    offlineHelp,
-    readPrompt,
-    report,
-    reviewed,
-    scan,
-    session,
-    speakFollowup,
-    subscription,
-    summarize,
-    transcribe,
-    verifyOwner,
-)
+try:
+    from .catalog import valid, validFocus, profileValue
+    from .env import env_get
+    from .errors import Problem, ensure, reply
+    from .security import digest, limit, now_ms, random_token, security
+    from .services import (
+        ADDRESS_PATTERN,
+        alertCrash,
+        approve,
+        candidateSearch,
+        changedTopics,
+        crashReport,
+        deliver,
+        discover,
+        extract,
+        help,
+        mailReady,
+        offlineExtract,
+        offlineHelp,
+        readPrompt,
+        report,
+        reviewed,
+        scan,
+        session,
+        speakFollowup,
+        subscription,
+        summarize,
+        transcribe,
+        verifyOwner,
+    )
+except ImportError:  # pragma: no cover - Worker runtime loads modules flat
+    from catalog import valid, validFocus, profileValue
+    from env import env_get
+    from errors import Problem, ensure, reply
+    from security import digest, limit, now_ms, random_token, security
+    from services import (
+        ADDRESS_PATTERN,
+        alertCrash,
+        approve,
+        candidateSearch,
+        changedTopics,
+        crashReport,
+        deliver,
+        discover,
+        extract,
+        help,
+        mailReady,
+        offlineExtract,
+        offlineHelp,
+        readPrompt,
+        report,
+        reviewed,
+        scan,
+        session,
+        speakFollowup,
+        subscription,
+        summarize,
+        transcribe,
+        verifyOwner,
+    )
 
 ALIAS_RE = re.compile(r"^[a-z0-9_-]{3,32}$")
 PROOF_RE = re.compile(r"^[a-f0-9]{64}$")
@@ -52,7 +83,10 @@ async def emailRoute(db, env, sec, ip, path, b):
         path[6:]
     )
     ensure(stage, 404)
-    return await stage(db, env, sec, ip, b)
+    result = stage(db, env, sec, ip, b)
+    if hasattr(result, "__await__"):
+        return await result
+    return result
 
 
 def _email_status(db, env, sec=None, ip=None, b=None):
@@ -141,12 +175,7 @@ async def route(db, env, request, path, b):
     limit(db, ip, 80)
 
     async def converse():
-        try:
-            result = await extract(env, b, await reviewed(db))
-        except Problem as e:
-            if e.code < 500:
-                raise
-            result = offlineExtract(db, b, await reviewed(db))
+        result = await extract(env, b, reviewed(db))
         if result.get("scope") == "uncovered" or result.get("uncovered"):
             result["search"] = candidateSearch(
                 db,
@@ -172,12 +201,7 @@ async def route(db, env, request, path, b):
     if path == "guest-help":
         limit(db, "guest-chat:" + ip, 12, 600000)
         limit(db, "quota", 150, 86400000)
-        try:
-            result = await help(env, {**b, "known": []})
-        except Problem as e:
-            if e.code < 500:
-                raise
-            result = offlineHelp(env, {**b, "known": []})
+        result = await help(env, {**b, "known": []})
         if result.get("say") and b.get("voice") is True and env_get(env, "SARVAM_API_KEY"):
             try:
                 result["audio"] = await speakFollowup(db, env, result["say"], b.get("lang"))
@@ -341,12 +365,7 @@ async def route(db, env, request, path, b):
                 saved = await sec.open(row["id"], row["vault"])
             except Exception:
                 saved = {}
-        try:
-            result = await help(env, {**b, "known": list((saved.get("facts") or {}).keys())})
-        except Problem as e:
-            if e.code < 500:
-                raise
-            result = offlineHelp(env, b)
+        result = await help(env, {**b, "known": list((saved.get("facts") or {}).keys())})
         if result.get("say") and b.get("voice") is True and env_get(env, "SARVAM_API_KEY"):
             try:
                 result["audio"] = await speakFollowup(db, env, result["say"], b.get("lang"))
@@ -359,7 +378,7 @@ async def route(db, env, request, path, b):
         return {
             "changed": True,
             "profile": await sec.open(row["id"], row["vault"]),
-            "extras": await reviewed(db),
+            "extras": reviewed(db),
             "checked": row.get("checked"),
             "due": row.get("due"),
         }
@@ -375,7 +394,7 @@ async def route(db, env, request, path, b):
     if path == "save":
         limit(db, "save:" + row["id"], 20)
         facts = b.get("facts")
-        extras = await reviewed(db)
+        extras = reviewed(db)
         ensure(
             isinstance(facts, dict)
             and (
@@ -396,10 +415,11 @@ async def route(db, env, request, path, b):
             400,
             "Check age, household size and answers",
         )
+        has_member = "member" in b
         member = b.get("member")
         ensure(
-            not isinstance(member, str)
-            or not member.startswith("link:")
+            not has_member
+            or (isinstance(member, str) and not member.startswith("link:"))
             or bool(
                 db.run(
                     "SELECT 1 FROM links WHERE requester=? AND target=? AND status='active'",
@@ -410,7 +430,10 @@ async def route(db, env, request, path, b):
             403,
             "Connect this account first",
         )
-        saved_result = await scan(db, sec, row, facts, now_ms(), member)
+        if has_member:
+            saved_result = await scan(db, sec, row, facts, now_ms(), member)
+        else:
+            saved_result = await scan(db, sec, row, facts, now_ms())
         if isinstance(member, str) and member.startswith("link:"):
             targets = db.run("SELECT * FROM accounts WHERE id=?", member[5:])
             target = targets[0] if targets else None
@@ -419,11 +442,11 @@ async def route(db, env, request, path, b):
                     await scan(db, sec, target, facts, now_ms(), "link:" + row["id"])
                 except Exception:
                     pass
-        return {**saved_result, "extras": await reviewed(db)}
+        return {**saved_result, "extras": reviewed(db)}
     if path == "rescan":
         limit(db, "rescan:" + row["id"], 6)
         ensure(row.get("vault"), 400, "Save answers first")
-        return {**await scan(db, sec, row), "extras": await reviewed(db)}
+        return {**await scan(db, sec, row), "extras": reviewed(db)}
     if path == "test-push":
         ensure(row.get("subscription"), 400, "Enable push first")
         limit(db, "test:" + row["id"], 2, 600000)

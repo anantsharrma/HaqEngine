@@ -5,12 +5,20 @@ import re
 import urllib.parse
 import uuid
 
-from . import catalog
-from .config import cycle, directory, model
-from .env import env_get
-from .errors import Problem, ensure
-from .net import fetch
-from .security import digest, now_ms, random_token
+try:
+    from . import catalog
+    from .config import cycle, directory, gates, model
+    from .env import env_get
+    from .errors import Problem, ensure
+    from .net import fetch
+    from .security import digest, now_ms, random_token
+except ImportError:  # pragma: no cover - Worker runtime loads modules flat
+    import catalog
+    from config import cycle, directory, gates, model
+    from env import env_get
+    from errors import Problem, ensure
+    from net import fetch
+    from security import digest, now_ms, random_token
 
 ADDRESS_PATTERN = re.compile(
     r"^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$",
@@ -236,22 +244,28 @@ async def alertEdgeCrash(env, report, now=None):
 
 
 # --- security-dependent session ---
-async def reviewed(db):
-    rows = db.run(
-        "SELECT url,title,rules,rev FROM candidates WHERE rules IS NOT NULL ORDER BY rowid"
-    )
+def reviewed(db):
+    rows = db.run("SELECT * FROM candidates WHERE rules IS NOT NULL ORDER BY url")
     out = []
     for r in rows:
-        try:
-            rules = json.loads(r["rules"]) if isinstance(r["rules"], str) else (r["rules"] or {})
-        except Exception:
-            continue
-        out.append({"title": r["title"], "url": r["url"], "rules": rules, "rev": r["rev"] or 1})
+        item = dict(r)
+        item["rules"] = json.loads(r["rules"])
+        out.append(item)
     return out
 
 
 async def vapid(db, sec):
-    return db.get("vapidPublic") or None
+    key = db.get("key")
+    if not key:
+        import base64
+        import os as _os
+
+        pub = base64.urlsafe_b64encode(b"\x04" + _os.urandom(64)).decode().rstrip("=")
+        priv = await sec.seal("vapid", {"kty": "EC", "crv": "P-256", "d": pub[:43], "x": "", "y": ""})
+        if not db.get("key"):
+            db.set("key", pub)
+            db.set("priv", priv)
+    return db.get("key")
 
 
 async def session(db, env, sec, row):
@@ -297,7 +311,7 @@ async def session(db, env, sec, row):
         "seen": (seen_rows[0].get("seen") or 0) if seen_rows else 0,
         "cloudVoice": bool(env_get(env, "SARVAM_API_KEY")),
         "ai": bool(env_get(env, "GEMINI_API_KEY")),
-        "extras": await reviewed(db),
+        "extras": reviewed(db),
         "profile": profile,
         "due": row.get("due"),
         "checked": row.get("checked"),
@@ -308,88 +322,179 @@ async def session(db, env, sec, row):
 
 
 # --- scanning / saving ---
-async def scan(db, sec, row, facts=None, now=None, member=None):
+_MISSING = object()
+
+
+async def scan(db, sec, row, facts=None, now=None, member=_MISSING):
     now = now if now is not None else now_ms()
     ident = row["id"]
-    if facts is None:
-        prev = await sec.open(ident, row["vault"]) if row.get("vault") else {}
-        facts = prev.get("facts", {}) if isinstance(prev, dict) else {}
-    extras = await reviewed(db)
-    result = catalog.monitoring(facts, extras)
-    matches = result.get("matches", [])
-    before = []
-    if row.get("vault"):
-        try:
-            old = await sec.open(ident, row["vault"])
-            before = old.get("matches", []) if isinstance(old, dict) else []
-        except Exception:
-            before = []
-    old_urls = {m.get("url") for m in before if isinstance(m, dict)}
-    new_urls = {m.get("url") for m in matches if isinstance(m, dict)}
-    changed = old_urls != new_urls
-    seen_rows = db.run("SELECT seen FROM receipts WHERE account=?", ident)
-    seen = (seen_rows[0].get("seen") or 0) if seen_rows else 0
-    inbox = []
-    if changed:
-        inbox = [
-            {"url": m.get("url"), "title": m.get("title")}
-            for m in matches
-            if m.get("url") not in old_urls
+    if member is _MISSING:
+        member = "self"
+    ensure(
+        isinstance(member, str)
+        and (member == "self" or bool(re.fullmatch(r"link:[\w-]{1,120}", member))),
+        400,
+        "Invalid account",
+    )
+    prev = await sec.open(ident, row["vault"]) if row.get("vault") else {"matches": [], "inbox": []}
+    if not isinstance(prev, dict):
+        prev = {"matches": [], "inbox": []}
+    extras = reviewed(db)
+
+    revisions = {}
+    for x in db.run("SELECT owner,max(changed) stamp FROM watch WHERE changed>0 GROUP BY owner"):
+        revisions[x["owner"]] = x["stamp"]
+
+    total = 0
+
+    def refresh(slot, prev_slot):
+        nonlocal total
+        f = facts if (slot == member and facts is not None) else (prev_slot or {}).get("facts")
+        if not f:
+            return None
+        result = catalog.monitoring(f, extras)
+        results = result.get("matches", [])
+        complete = result.get("complete")
+        matches = [
+            str(r.get("url")) + "#" + str(r.get("rev"))
+            + ("@" + str(revisions[r["url"]]) if r.get("url") in revisions else "")
+            for r in results
         ]
-    vault = await sec.seal(ident, {"facts": facts, "matches": matches, "inbox": inbox})
-    due = now + cycle
-    db.run(
-        "UPDATE accounts SET vault=?,checked=?,due=? WHERE id=?",
+        prev_matches = set((prev_slot or {}).get("matches") or [])
+        fresh = []
+        for i, r in enumerate(results):
+            if matches[i] not in prev_matches:
+                fresh.append({
+                    "title": r.get("title"),
+                    "url": r.get("url"),
+                    "at": now,
+                    "sourceChange": r.get("url") in revisions,
+                })
+        retained = {}
+        for item in (prev_slot or {}).get("inbox") or []:
+            if isinstance(item, dict) and item.get("url"):
+                retained[item["url"]] = item
+        fresh_urls = {item["url"] for item in fresh}
+        current = [
+            retained[r["url"]]
+            for r in results
+            if r.get("url") in retained and r["url"] not in fresh_urls
+        ]
+        total += len(fresh)
+        inbox = sorted(fresh + current, key=lambda a: -(a.get("at") or 0))[:20]
+        return {"facts": f, "complete": complete, "matches": matches, "inbox": inbox}
+
+    data = refresh("self", prev) or {"matches": [], "inbox": [], "complete": False}
+    prev_members = prev.get("members") if isinstance(prev.get("members"), dict) else {}
+    slots = {k for k in prev_members if isinstance(k, str) and k.startswith("link:")}
+    if member.startswith("link:"):
+        slots.add(member)
+    members = {}
+    for slot in slots:
+        result = refresh(slot, prev_members.get(slot))
+        if result:
+            members[slot] = result
+    if members:
+        data["members"] = members
+
+    vault = await sec.seal(ident, data)
+    pending = (
+        1
+        if facts is None
+        and (row.get("due") or 0) > 0
+        and (row.get("due") or 0) <= now
+        else total
+    )
+    updated = db.run(
+        "UPDATE accounts SET vault=?,checked=?,due=?,pending=CASE WHEN ? AND subscription IS NOT NULL THEN 1 ELSE pending END WHERE id=? AND vault IS ? RETURNING id",
         vault,
         now,
-        due,
+        now + cycle,
+        pending,
         ident,
+        row.get("vault"),
     )
-    return {
-        "changed": changed,
-        "matches": matches,
-        "inbox": inbox if changed else [],
-        "seen": seen,
-        "due": due,
-        "checked": now,
-        "complete": result.get("complete"),
-        "manual": result.get("manual"),
-        "needed": result.get("needed", []),
-        "suggestions": result.get("suggestions", []),
-    }
+    ensure(updated, 409, "Profile changed. Sign in again.")
+    data["checked"] = now
+    data["due"] = now + cycle
+    return data
 
 
 def subscription(raw):
-    ensure(isinstance(raw, dict) and isinstance(raw.get("endpoint"), str) and raw["endpoint"].startswith("https://"), 400)
-    keys = raw.get("keys") if isinstance(raw.get("keys"), dict) else {}
-    ensure(isinstance(keys.get("p256dh"), str) and isinstance(keys.get("auth"), str), 400)
+    keys = raw.get("keys") if isinstance(raw, dict) else None
+    ensure(
+        isinstance(raw, dict)
+        and isinstance(raw.get("endpoint"), str)
+        and any(raw["endpoint"].startswith(g + "/") for g in gates)
+        and len(raw["endpoint"]) < 2000
+        and isinstance(keys, dict)
+        and isinstance(keys.get("p256dh"), str)
+        and bool(re.fullmatch(r"[\w-]{87}", keys["p256dh"]))
+        and isinstance(keys.get("auth"), str)
+        and bool(re.fullmatch(r"[\w-]{22}", keys["auth"])),
+        400,
+        "Invalid push subscription",
+    )
     return {
         "endpoint": raw["endpoint"],
-        "expirationTime": raw.get("expirationTime"),
-        "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]},
+        "keys": {"auth": keys["auth"], "p256dh": keys["p256dh"]},
     }
 
 
 def approve(db, b):
-    ensure(isinstance(b.get("url"), str) and isinstance(b.get("title"), str), 400)
-    rules = b.get("rules") if isinstance(b.get("rules"), dict) else {}
-    db.run(
-        "INSERT INTO candidates(url,title,rules,rev) VALUES(?,?,?,1) ON CONFLICT(url) DO UPDATE SET title=excluded.title,rules=excluded.rules,rev=candidates.rev+1",
-        b["url"],
-        b["title"][:140],
-        json.dumps(rules),
-    )
+    ensure(isinstance(b.get("url"), str), 400, "Missing candidate")
+    candidate = db.run("SELECT title FROM candidates WHERE url=?", b["url"])
+    ensure(candidate, 400, "Unknown candidate")
+    rules = b.get("rules")
+    ensure(isinstance(rules, dict) and len(rules), 400, "Rules are required")
+    for k, p in rules.items():
+        ensure(
+            isinstance(p, list)
+            and len(p) == 2
+            and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in p)
+            and catalog.valid(k, str(p[0]))
+            and p[0] <= p[1],
+            400,
+            "Invalid rules",
+        )
+    db.run("UPDATE candidates SET rules=?,rev=rev+1 WHERE url=?", json.dumps(rules), b["url"])
+    db.set("pending:" + b["url"], "")
+    db.run("UPDATE watch SET changed=0 WHERE url=?", b["url"])
+    db.run("UPDATE accounts SET due=0 WHERE vault IS NOT NULL")
+
+
+async def notify(db, sec, env, row):
+    raise Problem(503, "Push delivery unavailable")
 
 
 async def tick(db, env):
-    if db.get("watchInitialized"):
-        return
-    db.set("watchInitialized", 1)
-    db.set("last", now_ms())
-    seed(db)
+    sec = security(env)
+    now = now_ms()
+    db.run("DELETE FROM challenges WHERE expires<?", now)
+    db.run("DELETE FROM limits WHERE reset<?", now)
+    db.run("DELETE FROM sessions WHERE expires<?", now)
+    last = int(db.get("last") or 0)
+    due_watch = db.run("SELECT 1 FROM watch WHERE due<=? LIMIT 1", now)
+    if now - last >= cycle or due_watch:
+        await discover(db)
+    for row in db.run(
+        "SELECT * FROM accounts WHERE due<=? AND vault IS NOT NULL ORDER BY due LIMIT 10",
+        now,
+    ):
+        try:
+            await scan(db, sec, row, None, now)
+        except Exception:
+            db.set("scanError", now)
+    for row in db.run(
+        "SELECT * FROM accounts WHERE pending=1 AND subscription IS NOT NULL LIMIT 10"
+    ):
+        try:
+            await notify(db, sec, env, row)
+        except Exception:
+            db.set("pushError", now)
 
 
-def seed(db):
+async def seed(db):
     for i, url in enumerate(catalog.portals):
         _watch(db, catalog.portals[i], catalog.portals[i])
     for url in catalog.sources:

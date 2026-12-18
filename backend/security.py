@@ -6,8 +6,12 @@ import hmac
 import json
 import os
 
-from .env import env_get
-from .errors import ensure
+try:
+    from .env import env_get
+    from .errors import ensure
+except ImportError:  # pragma: no cover - Worker runtime loads modules flat
+    from env import env_get
+    from errors import ensure
 
 
 def b64(data):

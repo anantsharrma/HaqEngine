@@ -21,16 +21,12 @@ try:
         tick,
     )
     from .store import DoSql, Store, database
-except ImportError:  # pragma: no cover - Worker runtime loads main.py as a top-level module
-    import os
-    import sys
-
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from backend.env import env_get
-    from backend.errors import Problem, Reply, failure, reply
-    from backend.routes import route
-    from backend.security import now_ms
-    from backend.services import (
+except ImportError:  # pragma: no cover - Worker runtime loads modules flat
+    from env import env_get
+    from errors import Problem, Reply, failure, reply
+    from routes import route
+    from security import now_ms
+    from services import (
         alertCrash,
         alertEdgeCrash,
         audioResponse,
@@ -39,7 +35,7 @@ except ImportError:  # pragma: no cover - Worker runtime loads main.py as a top-
         seed,
         tick,
     )
-    from backend.store import DoSql, Store, database
+    from store import DoSql, Store, database
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -101,11 +97,9 @@ class _Handler:
                 return _reply_obj(await audioResponse(self.store, self.env, request))
             if not path.startswith("/api/"):
                 raise Problem(404, "Not found")
-            if method != "POST":
+            content_type = headers.get("Content-Type") or ""
+            if method != "POST" or content_type != "application/json":
                 raise Problem(405, "Method not allowed")
-            ensure_json = (headers.get("Content-Type") or "").strip().lower()
-            if ensure_json != "application/json":
-                raise Problem(415, "Use application/json")
             length_header = headers.get("Content-Length")
             length = int(length_header) if length_header is not None else 99999
             limit_size = 910000 if path in ("/api/speech", "/api/guest-speech") else 8192
