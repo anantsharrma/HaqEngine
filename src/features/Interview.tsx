@@ -270,7 +270,7 @@ export function Interview({
       <h1>{t("Eligibility check|पात्रता जाँच|पात्रता तपासणी|પાત્રતા તપાસ")}</h1>
       <p className="lead">
         {t(
-          "Speak or type in your language. Leave out names, ID numbers and contact details.|परिवार की योजनाएँ खोजने के लिए कुछ सवालों के जवाब दें।|कुटुंबासाठी योजना शोधण्यासाठी प्रश्नांची उत्तरे द्या.|પરિવાર માટે યોજનાઓ શોધવા થોડા જવાબ આપો.",
+          "Speak or type in your language. Leave out names, ID numbers and contact details.|बोलें या लिखें। नाम, पहचान संख्या और संपर्क जानकारी न दें।|बोला किंवा लिहा. नाव, ओळख क्रमांक आणि संपर्क तपशील देऊ नका.|બોલો અથવા લખો. નામ, ઓળખ નંબર અને સંપર્કની વિગતો આપશો નહીં.",
         )}
       </p>
       <div className="workgrid">
@@ -505,7 +505,24 @@ export function Interview({
               )}
             </button>
           )}
-          <h3>{t("Your progress|आपकी प्रगति|तुमची प्रगती|તમારી પ્રગતિ")}</h3>
+          <h2>{t("Your progress|आपकी प्रगति|तुमची प्रगती|તમારી પ્રગતિ")}</h2>
+          {opening ? (
+            <ol className="journey">
+              <li aria-current="step">
+                {t(
+                  "Describe your situation|अपनी स्थिति बताएँ|तुमची परिस्थिती सांगा|તમારી સ્થિતિ જણાવો",
+                )}
+              </li>
+              <li>
+                {t("Review your answers|उत्तर जाँचें|उत्तरे तपासा|જવાબો તપાસો")}
+              </li>
+              <li>
+                {t(
+                  "Explore matching schemes|संबंधित योजनाएँ देखें|संबंधित योजना पहा|સંબંધિત યોજનાઓ જુઓ",
+                )}
+              </li>
+            </ol>
+          ) : null}
           {!opening && complete ? (
             <div className="stats">
               <button onClick={() => go(3)}>
@@ -516,9 +533,13 @@ export function Interview({
             </div>
           ) : (
             <p>
-              {Object.keys(f).filter((k) => !k.startsWith("_")).length}{" "}
-              {t(
-                "answers collected · Finish to see matches|उत्तर मिले · जाँच पूरी करें|उत्तरे मिळाली · तपासणी पूर्ण करा|જવાબો મળ્યા · તપાસ પૂર્ણ કરો",
+              {!opening && (
+                <>
+                  {Object.keys(f).filter((k) => !k.startsWith("_")).length}{" "}
+                  {t(
+                    "answers collected · Finish to see matches|उत्तर मिले · जाँच पूरी करें|उत्तरे मिळाली · तपासणी पूर्ण करा|જવાબો મળ્યા · તપાસ પૂર્ણ કરો",
+                  )}
+                </>
               )}
             </p>
           )}

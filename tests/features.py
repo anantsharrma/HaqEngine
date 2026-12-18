@@ -225,6 +225,19 @@ with sync_playwright() as playwright:
     page.goto(BASE)
 
     expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(page.locator(".reading a")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator("#content")).to_be_focused()
+    page.locator(".contrastSwitch").click()
+    page.get_by_role("button", name="A+ · Increase text size").click()
+    page.reload()
+    expect(page.locator(".contrastSwitch")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("html")).to_have_css("font-size", "17.6px")
+    page.set_viewport_size({"width":320,"height":800})
+    assert not overflow(page), "large text overflow"
+    page.locator(".contrastSwitch").click()
+    page.get_by_role("button", name="A · Reset text size").click()
     responsive(page, "auth")
     touch_targets(page, "auth")
 
@@ -386,6 +399,18 @@ with sync_playwright() as playwright:
     page.locator("form button.primary").click()
     expect(page.get_by_text("Tell me about your situation", exact=False)).to_be_visible()
 
+    page.set_viewport_size({"width":320,"height":760})
+    for _ in range(5):
+        page.get_by_role("button", name="A+ · Increase text size").click()
+    for lang in (1,2,3,0):
+        page.locator(".lang select").select_option(str(lang))
+        assert not overflow(page), f"150% interview overflow in language {lang}"
+    page.get_by_role("button", name="A · Reset text size").click()
+    page.set_viewport_size({"width":390,"height":820})
+    page.locator(".familyPicker select").select_option("parent1")
+    expect(page.locator(".familyPicker small")).to_contain_text("permission")
+    page.locator(".familyPicker select").select_option("self")
+    expect(page.locator(".familyPicker small")).to_have_count(0)
     # Error state: first save fails, message shown, typed answers kept, retry succeeds.
     save_state = {"fail": True}
 

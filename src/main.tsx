@@ -1,3 +1,4 @@
+import { ReadingTools } from "./features/ReadingTools";
 import { people, notices } from "./services/family";
 import { SourceCheck } from "./features/SchemeCheck";
 import { resolved } from "./services/catalog";
@@ -58,6 +59,7 @@ import Docs from "./Docs";
 import Alerts from "./Alerts";
 import "./style.css";
 import "./product.css";
+import "./reading.css";
 const tabs = [
   "Eligibility|खोजें|शोधा|શોધો",
   "Documents|दस्तावेज़|कागदपत्रे|દસ્તાવેજો",
@@ -193,6 +195,9 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
     T(n);
     I(i);
     window.scrollTo(0, 0);
+    requestAnimationFrame(() =>
+      document.getElementById("content")?.focus({ preventScroll: true }),
+    );
   }
   const a = assess(worker ? resolved(f) : f, id, version),
     yes = t("Yes|हाँ|होय|હા"),
@@ -239,6 +244,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
   }
   return (
     <>
+      <ReadingTools l={l} title={t(id >= 0 ? schemes[id] : tabs[tab])} />
       <header className="top">
         <div className="wrap bar">
           <button className="brand" onClick={() => go(0)}>
@@ -376,6 +382,9 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
         </div>
       </header>
       <main
+        id="content"
+        tabIndex={-1}
+        key={member}
         className={
           "wrap workspace " +
           (id >= 0 || tab === 1 || tab === 2 ? "compact" : "")
@@ -841,14 +850,19 @@ function Start() {
 }
 function Session() {
   const [epoch, restart] = state(0);
+  const [warn, warning] = state(false);
   React.useEffect(() => {
-    let timer: number;
+    let timer: number, reminder: number;
     const clear = () => {
       window.speechSynthesis?.cancel();
+      warning(false);
       restart((n) => n + 1);
     };
     const arm = () => {
       clearTimeout(timer);
+      clearTimeout(reminder);
+      warning(false);
+      reminder = window.setTimeout(() => warning(true), 240000);
       timer = window.setTimeout(clear, 300000);
     };
     const restore = (e: PageTransitionEvent) => {
@@ -860,11 +874,23 @@ function Session() {
     arm();
     return () => {
       clearTimeout(timer);
+      clearTimeout(reminder);
       events.forEach((e) => window.removeEventListener(e, arm));
       window.removeEventListener("pageshow", restore);
     };
   }, []);
-  return <Start key={epoch} />;
+  return (
+    <>
+      <Start key={epoch} />
+      {warn && (
+        <div role="alert" className="timeout">
+          {translate(Number(localStorage.lang) || 0)(
+            "Session clears in one minute. Tap or press any key to continue.|सत्र एक मिनट में समाप्त होगा। जारी रखने के लिए कोई कुंजी दबाएँ।|सत्र एका मिनिटात संपेल. सुरू ठेवण्यासाठी टॅप करा.|એક મિનિટમાં સત્ર સમાપ્ત થશે. ચાલુ રાખવા ટૅપ કરો.",
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 installErrorReporting();
 createRoot(document.getElementById("root")!).render(

@@ -84,7 +84,7 @@ body:has(.voiceRoom[open]) {
 .voiceRoom footer {
   max-width: 460px;
   margin: 0 auto;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .voiceRoom footer div {
   justify-content: center;
@@ -101,7 +101,7 @@ body:has(.voiceRoom[open]) {
   letter-spacing: normal;
   text-transform: none;
   color: #526b65;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .finalReview {
   max-width: 680px;
@@ -122,7 +122,7 @@ body:has(.voiceRoom[open]) {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .cloudChoice input {
   width: auto;
@@ -156,7 +156,7 @@ body:has(.voiceRoom[open]) {
 }
 .schemeCheck p,
 .profileFields p {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 .schemeCheck a {

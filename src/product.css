@@ -16,7 +16,7 @@ body {
   background: #f6f8fc;
   color: var(--ink);
   font:
-    15px/1.55 Inter,
+    0.9375rem/1.55 Inter,
     system-ui,
     sans-serif;
   padding: 0;
@@ -33,7 +33,7 @@ button {
   font-weight: 550;
   border-radius: 8px;
   min-height: 40px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 button:hover,
 .chip:hover {
@@ -94,14 +94,14 @@ h3 {
   line-height: 1.25;
 }
 h1 {
-  font-size: clamp(29px, 3vw, 37px);
+  font-size: clamp(1.8125rem, 3vw, 2.3125rem);
   margin: 0 0 10px;
 }
 h2 {
-  font-size: 23px;
+  font-size: 1.4375rem;
 }
 h3 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 p,
 .hint {
@@ -110,14 +110,14 @@ p,
 small {
   font-weight: 650;
   letter-spacing: 0.07em;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--blue);
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 22px;
+  font-size: 1.375rem;
   letter-spacing: -1px;
   font-weight: 720;
 }
@@ -127,7 +127,7 @@ small {
   border-radius: 8px;
   gap: 6px;
   padding: 0 10px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .lang select {
   min-height: 38px;
@@ -173,7 +173,7 @@ small {
   );
 }
 .portrait .brand {
-  font-size: 26px;
+  font-size: 1.625rem;
 }
 .caption {
   max-width: 570px;
@@ -186,7 +186,7 @@ small {
   margin-bottom: 24px;
 }
 .caption h1 {
-  font-size: clamp(35px, 3.55vw, 68px);
+  font-size: clamp(2.1875rem, 3.55vw, 4.25rem);
   line-height: 1.12;
   letter-spacing: -0.043em;
   font-weight: 570;
@@ -194,7 +194,7 @@ small {
 }
 .caption p {
   color: #e2e8f2;
-  font-size: clamp(16px, 1.22vw, 21px);
+  font-size: clamp(1rem, 1.22vw, 1.3125rem);
   margin: 20px 0 0;
   max-width: 460px;
   line-height: 1.55;
@@ -219,7 +219,7 @@ small {
   align-self: center;
 }
 .access h2 {
-  font-size: 35px;
+  font-size: 2.1875rem;
   margin-bottom: 9px;
   font-weight: 660;
   letter-spacing: -0.043em;
@@ -230,7 +230,7 @@ small {
 .access form > label {
   display: block;
   font-weight: 580;
-  font-size: 14px;
+  font-size: 0.875rem;
   margin: 20px 0 8px;
 }
 .access input,
@@ -246,7 +246,7 @@ textarea,
   border: 1px solid #cdd6e2;
   min-height: 46px;
   border-radius: 8px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   padding: 10px 13px;
   box-shadow: 0 1px 2px #10234606;
 }
@@ -275,14 +275,14 @@ input::placeholder {
 .access .secondary {
   width: 100%;
   min-height: 49px;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .access form > .primary {
   margin-top: 26px;
 }
 .access form > p.hint,
 .access form > [role="alert"] {
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin: 10px 0 0;
 }
 .or,
@@ -292,7 +292,7 @@ input::placeholder {
   justify-content: center;
   color: var(--sub);
   gap: 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .or {
   margin: 19px 0;
@@ -316,7 +316,7 @@ input::placeholder {
   font-weight: 650;
 }
 footer {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 425;
   color: #4e5c70;
   gap: 7px;
@@ -335,7 +335,7 @@ footer {
   gap: 14px;
 }
 .bar .brand {
-  font-size: 21px;
+  font-size: 1.3125rem;
   padding: 0;
 }
 nav {
@@ -397,7 +397,7 @@ nav .selected {
 .accountMenu strong {
   display: block;
   padding: 10px 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
   max-width: 225px;
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--line);
@@ -448,7 +448,7 @@ details:not([open]) > :not(summary) {
   background: none;
   border: none;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .interview small {
   text-transform: uppercase;
@@ -479,18 +479,18 @@ progress::-webkit-progress-value {
   padding: 0;
 }
 .bubble h2 {
-  font-size: clamp(22px, 2.2vw, 29px);
+  font-size: clamp(1.375rem, 2.2vw, 1.8125rem);
   font-weight: 605;
   line-height: 1.35;
 }
 .why summary,
 .overview summary {
   color: var(--sub);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 .why p {
-  font-size: 14px;
+  font-size: 0.875rem;
   margin: 8px 0;
 }
 .interview .row:empty {
@@ -511,7 +511,7 @@ progress::-webkit-progress-value {
 .options button {
   margin: 0;
   color: var(--sub);
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 3px 0;
   min-height: 33px;
 }
@@ -537,13 +537,13 @@ progress::-webkit-progress-value {
   padding: 9px 0;
   width: 100%;
   justify-content: flex-start;
-  font-size: 14px;
+  font-size: 0.875rem;
   text-align: left;
   color: var(--sub);
 }
 .stats strong {
   min-width: 28px;
-  font-size: 20px;
+  font-size: 1.25rem;
   color: var(--blue);
   font-weight: 600;
 }
@@ -555,13 +555,13 @@ progress::-webkit-progress-value {
   border-top: 1px solid var(--line);
   padding: 16px 0 0;
   margin-top: 16px;
-  font-size: 14px;
+  font-size: 0.875rem;
   border-radius: 0;
   width: 100%;
   justify-content: flex-start;
 }
 .notice {
-  font-size: 14px;
+  font-size: 0.875rem;
   gap: 10px;
   border-color: var(--line);
   padding: 10px 0;
@@ -569,7 +569,7 @@ progress::-webkit-progress-value {
 }
 .notice button {
   min-width: 36px;
-  font-size: 19px;
+  font-size: 1.1875rem;
 }
 .tools {
   justify-content: space-between;
@@ -616,7 +616,7 @@ progress::-webkit-progress-value {
   background: #f8faff;
 }
 .result strong {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 590;
   margin-right: auto;
 }
@@ -642,7 +642,7 @@ progress::-webkit-progress-value {
   background: #eff2f7;
   padding: 5px 10px;
   font-weight: 520;
-  font-size: 12px;
+  font-size: 0.75rem;
   border-radius: 6px;
 }
 .badge.possible {
@@ -658,7 +658,7 @@ details[open] > .result > svg {
 }
 .criteria {
   padding: 0 56px 26px 83px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .criteria > div {
   justify-content: space-between;
@@ -672,7 +672,7 @@ details[open] > .result > svg {
   padding: 24px;
 }
 .directory > .hint {
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin-top: 20px;
 }
 .summary {
@@ -722,7 +722,7 @@ input::file-selector-button {
   border-top: 1px solid var(--line);
   margin-top: 22px;
   padding-top: 16px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .danger button {
   color: #a23325;
@@ -739,7 +739,7 @@ input::file-selector-button {
   nav button,
   nav .selected {
     padding: 0 9px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     gap: 6px;
   }
   .accountTools {
@@ -750,7 +750,7 @@ input::file-selector-button {
     gap: 16px;
   }
   .bar .brand {
-    font-size: 18px;
+    font-size: 1.125rem;
     gap: 6px;
   }
   .interview {
@@ -786,7 +786,7 @@ input::file-selector-button {
     gap: 4px;
     flex: 1;
     padding: 4px;
-    font-size: 12px;
+    font-size: 0.75rem;
     max-width: 25%;
     overflow-wrap: anywhere;
   }
@@ -804,7 +804,7 @@ input::file-selector-button {
     padding: 28px;
   }
   .caption h1 {
-    font-size: 34px;
+    font-size: 2.125rem;
   }
 }
 @media (max-width: 760px) {
@@ -822,7 +822,7 @@ input::file-selector-button {
   }
   .accessTop .brand {
     display: flex;
-    font-size: 20px;
+    font-size: 1.25rem;
   }
   .accessTop {
     justify-content: space-between;
@@ -831,7 +831,7 @@ input::file-selector-button {
     margin: 0 auto;
   }
   .access h2 {
-    font-size: 30px;
+    font-size: 1.875rem;
   }
   .access form > p {
     margin-bottom: 22px;
@@ -840,7 +840,7 @@ input::file-selector-button {
     margin-top: 14px;
   }
   .auth footer {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .workgrid {
     grid-template-columns: 100%;
@@ -908,7 +908,7 @@ input::file-selector-button {
     height: 38px;
   }
   .result strong {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .badge {
     grid-column: 2;
@@ -922,7 +922,7 @@ input::file-selector-button {
     padding: 0 16px 20px;
   }
   .lang {
-    font-size: 13px;
+    font-size: 0.8125rem;
     padding: 0 7px;
   }
   .bar .brand img {
@@ -944,7 +944,7 @@ input::file-selector-button {
   }
   .access input,
   .interview input {
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
 .interview .line .primary {
@@ -956,7 +956,7 @@ input::file-selector-button {
   min-width: 18px;
   color: #fff;
   background: #2246c7;
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 2px 5px;
 }
 .updateBar {
@@ -965,7 +965,7 @@ input::file-selector-button {
   gap: 10px;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-bottom: 16px;
 }
 .documentReview details {
@@ -978,7 +978,7 @@ input::file-selector-button {
 }
 .documentReview p,
 .proofRow {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
   color: var(--sub);
 }
@@ -1008,7 +1008,7 @@ nav button {
 }
 .coverage {
   margin: 16px 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--sub);
   line-height: 1.6;
 }
@@ -1046,7 +1046,7 @@ nav button {
   margin-top: 14px;
 }
 .webMatches strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--sub);
 }
 .skeleton {
@@ -1094,7 +1094,7 @@ nav button {
   box-shadow: 0 12px 30px rgba(20, 40, 80, 0.08);
 }
 .crashCard h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
   margin: 0 0 10px;
 }
 .crashCard p {
@@ -1103,7 +1103,7 @@ nav button {
 }
 .crashRef {
   color: var(--sub, #5b6779);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .crashActions {
   display: flex;
