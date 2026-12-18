@@ -1,4 +1,4 @@
-import { recoverSource } from "./services/sources.js";
+import { recoverSource, seed } from "./services/sources.js";
 import { DurableObject } from "cloudflare:workers";
 import { audioResponse } from "./services/speech.js";
 import { database } from "./db.js";
@@ -12,6 +12,10 @@ export class Registry extends DurableObject {
     this.db = database(ctx.storage.sql);
   }
   async runScan() {
+    if (this.db.get("seedRevision") !== this.env.RELEASE_SHA) {
+      seed(this.db);
+      this.db.set("seedRevision", this.env.RELEASE_SHA);
+    }
     if (!this.db.get("watchInitialized")) {
       this.db.set("last", 0);
       this.db.set("watchInitialized", 1);

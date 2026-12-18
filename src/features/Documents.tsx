@@ -2,13 +2,22 @@ import React, { useState } from "react";
 import {
   requirements,
   description,
+  incomeConflict,
   expiry,
   checkEvidence,
   type Evidence,
 } from "../services/evidence";
 import { extract } from "../documents";
 import { translate } from "../rules";
-function Check({ kind, l }: { kind: Evidence; l: number }) {
+function Check({
+  kind,
+  l,
+  expected,
+}: {
+  expected?: string;
+  kind: Evidence;
+  l: number;
+}) {
   const [result, set] = useState(""),
     t = translate(l);
   return (
@@ -36,13 +45,17 @@ function Check({ kind, l }: { kind: Evidence; l: number }) {
                     ? t(
                         "Check expiry date manually|तारीख जाँचें|तारीख तपासा|તારીખ તપાસો",
                       )
-                    : checkEvidence(kind, text)
+                    : kind === "income" && incomeConflict(text, expected)
                       ? t(
-                          "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                          "Income differs from your answer. Check the year and whose income is shown.|आय अलग है। वर्ष और व्यक्ति जाँचें।|उत्पन्न वेगळे आहे. वर्ष व व्यक्ती तपासा.|આવક અલગ છે. વર્ષ અને વ્યક્તિ તપાસો.",
                         )
-                      : t(
-                          "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
-                        ),
+                      : checkEvidence(kind, text)
+                        ? t(
+                            "Text matches document type|प्रकार मेल खाता है|प्रकार जुळतो|પ્રકાર મેળ ખાય છે",
+                          )
+                        : t(
+                            "Check manually · expected text missing|खुद जाँचें|स्वतः तपासा|જાતે તપાસો",
+                          ),
               );
             } catch {
               set(
@@ -59,9 +72,11 @@ function Check({ kind, l }: { kind: Evidence; l: number }) {
   );
 }
 export function Documents({
+  facts = {},
   matches,
   l,
 }: {
+  facts?: Record<string, string>;
   matches: { i: number; url: string; title: string }[];
   l: number;
 }) {
@@ -78,7 +93,12 @@ export function Documents({
         <details key={m.url} open={matches.length === 1}>
           <summary>{t(m.title)}</summary>
           {requirements[m.i]?.map((kind) => (
-            <Check kind={kind} l={l} key={kind} />
+            <Check
+              expected={m.i === 8 ? facts.guardianIncome : facts.houseIncome}
+              kind={kind}
+              l={l}
+              key={kind}
+            />
           ))}
           <a href={m.url} target="_blank" rel="noreferrer">
             {t(

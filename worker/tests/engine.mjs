@@ -835,3 +835,14 @@ test("directory ranks overlap beyond the first 400 rows", () => {
     "Rural housing",
   );
 });
+test("MahaDBT discovery confines query parameters to scheme identifiers", () => {
+  const { db } = demo(),
+    url =
+      "https://mahadbt.maharashtra.gov.in/SchemeData/SchemeData?str=" +
+      "B".repeat(64);
+  assert(candidate(db, url, "SBC scholarship"));
+  assert(!candidate(db, url + "&redirect=anything", "bad"));
+  assert.equal(candidateSearch(db, ["SBC"])[0].url, url);
+  assert.equal(reviewedForTest(db).length, 0);
+});
+import { reviewed as reviewedForTest } from "../services/scan.js";

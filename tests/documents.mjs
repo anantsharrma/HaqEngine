@@ -27,3 +27,10 @@ test("separate pages cannot manufacture a bank record", async () => {
     "expired",
   );
 });
+test("income reconciliation only compares explicit annual amounts", async () => {
+  const { incomeConflict } = await import("../src/services/evidence.ts");
+  assert(incomeConflict("Annual family income: ₹2,50,001", "250000"));
+  assert(!incomeConflict("Annual income: 2.5 lakh", "250000"));
+  assert(!incomeConflict("वार्षिक आय: २,५०,०००", "250000"));
+  assert(!incomeConflict("Monthly income: 12000", "250000"));
+});

@@ -794,7 +794,7 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
           tab === 1 &&
           complete &&
           (matches.length ? (
-            <Documents matches={matches} l={l} />
+            <Documents facts={f} matches={matches} l={l} />
           ) : (
             <p>
               {t(

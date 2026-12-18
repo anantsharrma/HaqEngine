@@ -6,7 +6,10 @@ import { ensure } from "../errors.js";
 
 const national = "https://www.myscheme.gov.in/search";
 const sitemap = "https://www.myscheme.gov.in/sitemap.xml";
+const maha = "https://mahadbt.maharashtra.gov.in/Home/Index";
 const official = new Set([
+  "mahadbt.maharashtra.gov.in",
+  "www.mahadbt.maharashtra.gov.in",
   "pmkisan.gov.in",
   "www.pmkisan.gov.in",
   "ladakibahin.maharashtra.gov.in",
@@ -52,7 +55,8 @@ function watch(db, url, owner) {
   if (safeURL(url))
     db.run("INSERT OR IGNORE INTO watch(url,owner) VALUES(?,?)", url, owner);
 }
-function seed(db) {
+export function seed(db) {
+  watch(db, maha, "directory");
   // Supplement inaccessible portals with independently monitored government publications.
   // Each URL retains its own timestamp, fingerprint and failure status.
   watch(
@@ -121,17 +125,22 @@ export function candidate(db, raw, title) {
   if (!url || builtins.some((x) => x.url === url)) return false;
   const u = new URL(url);
   if (
-    u.search ||
     !(
-      (u.hostname === "www.myscheme.gov.in" &&
-        /^\/schemes\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)) ||
-      (u.hostname === "socialjusticehry.gov.in" &&
-        /^\/[a-z0-9-]+\/$/.test(u.pathname))
-    )
+      /^((www)\.)?mahadbt\.maharashtra\.gov\.in$/.test(u.hostname) &&
+      /^\/SchemeData\/SchemeData$/i.test(u.pathname) &&
+      /^\?str=[a-f0-9]{32,256}$/i.test(u.search)
+    ) &&
+    (u.search ||
+      !(
+        (u.hostname === "www.myscheme.gov.in" &&
+          /^\/schemes\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)) ||
+        (u.hostname === "socialjusticehry.gov.in" &&
+          /^\/[a-z0-9-]+\/$/.test(u.pathname))
+      ))
   )
     return false;
   db.run(
-    "INSERT OR IGNORE INTO candidates(url,title) VALUES(?,?)",
+    "INSERT INTO candidates(url,title) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title WHERE rules IS NULL AND length(excluded.title)>length(title)",
     url,
     (title.trim() || u.pathname.split("/").filter(Boolean).pop()).slice(0, 140),
   );
@@ -143,8 +152,9 @@ export function candidateSearch(db, phrases) {
     .toLowerCase()
     .replace(/[^a-z0-9\u0900-\u097F\u0A80-\u0AFF ]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length > 3)
-    .slice(0, 8);
+    .filter(
+      (w) => w.length > 3 || /^(sbc|obc|ews|lpg|fee|gas|जमीन|वीज|ઘર)$/.test(w),
+    );
   if (!words.length) return [];
   const terms = [...new Set(words)].filter(
     (w) =>
@@ -160,10 +170,12 @@ export function candidateSearch(db, phrases) {
         "looking",
       ].includes(w),
   );
+  terms.splice(12);
   if (!terms.length) return [];
   const score = terms
     .map(
-      () => "CASE WHEN instr(lower(title || ' ' || url),?)>0 THEN 1 ELSE 0 END",
+      () =>
+        "CASE WHEN instr(lower(title || ' ' || substr(url,1,instr(url||'?', '?')-1)),?)>0 THEN 1 ELSE 0 END",
     )
     .join("+");
   return db.run(
@@ -286,6 +298,15 @@ async function inspect(db, row, snapshot) {
   );
   if (row.owner === "directory") {
     for (const item of links) if (candidate(db, item.url, item.title)) found++;
+    // Dynamic directory pages sometimes embed detail URLs only in their hydration data.
+    if (row.url === national) {
+      const html = new TextDecoder().decode(bytes);
+      for (const m of html.matchAll(
+        /["'](?:https:\/\/www\.myscheme\.gov\.in)?(\/schemes\/[a-z0-9_-]+)["']/gi,
+      )) {
+        if (candidate(db, safeURL(m[1], national), "")) found++;
+      }
+    }
     ensure(found);
   } else for (const link of docs) watch(db, link, row.owner);
   const material = clean + "\n" + [...docs].sort().join("\n");

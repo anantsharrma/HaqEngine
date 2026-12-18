@@ -1,3 +1,4 @@
+import { renderedDirectory } from "./directory.mjs";
 // Read public government sources without credentials. Only send the derived
 // recovery credential to the fixed HaqEngine origin, with redirects disabled.
 import { createHash } from "node:crypto";
@@ -54,7 +55,7 @@ async function retry(row) {
         "X-Final": url,
         "Content-Type": "application/octet-stream",
       },
-      body: Buffer.concat(chunks),
+      body: (await renderedDirectory(url)) ?? Buffer.concat(chunks),
     });
     return stored.ok ? "accepted" : "review required " + stored.status;
   }

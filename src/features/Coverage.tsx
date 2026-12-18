@@ -36,7 +36,7 @@ export function Coverage({
     data?.sources.filter((s) => matches.some((m) => m.url === s.owner)) || [];
   const changes = related.filter((s) => s.changed);
   const issues = related.filter(
-    (s) => s.failed || !s.checked || Date.now() - s.checked > 73 * 3600000,
+    (s) => s.failed || !s.checked || Date.now() - s.checked > 72 * 3600000,
   );
   return (
     <div className="coverage">
@@ -61,6 +61,13 @@ export function Coverage({
               " " +
               t("checks pending or overdue|जाँच बाकी|तपासण्या बाकी|તપાસ બાકી")}
         </p>
+        {!!issues.length && (
+          <p role="status">
+            {t(
+              "Partial coverage. Check the latest notice with the issuing department. A reachable reference does not confirm every amendment.|कुछ स्रोत उपलब्ध नहीं हैं। विभाग की नई सूचना देखें।|काही स्रोत उपलब्ध नाहीत. विभागाची ताजी सूचना पहा.|કેટલાક સ્રોત ઉપલબ્ધ નથી. વિભાગની નવી સૂચના જુઓ.",
+            )}
+          </p>
+        )}
         {related.map((s) => (
           <div key={s.url}>
             <a href={s.url} rel="noreferrer" target="_blank">
@@ -85,6 +92,18 @@ export function Coverage({
             </small>
           </div>
         ))}
+        <p>
+          <a
+            href="https://www.india.gov.in/my-government/schemes"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t(
+              "National Portal of India · Schemes|राष्ट्रीय पोर्टल · योजनाएँ|राष्ट्रीय पोर्टल · योजना|રાષ્ટ્રીય પોર્ટલ · યોજનાઓ",
+            )}{" "}
+            ↗
+          </a>
+        </p>
         <a
           href="https://www.myscheme.gov.in/search"
           target="_blank"

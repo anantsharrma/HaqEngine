@@ -124,3 +124,19 @@ function parseDate(m: RegExpMatchArray, today: Date) {
     ? "expired"
     : "current";
 }
+
+// Compare only an explicit annual figure. Never echo OCR values into notifications or logs.
+export function incomeConflict(text: string, expected?: string) {
+  if (!expected || !Number.isFinite(+expected)) return false;
+  const normalized = text.replace(/[०-९૦-૯]/gu, (d) =>
+    String(d.charCodeAt(0) - (d < "૦" ? 0x966 : 0xae6)),
+  );
+  const amounts = normalized.matchAll(
+    /(?:annual (?:family |household )?income|वार्षिक आय|वार्षिक उत्पन्न|વાર્ષિક આવક)\s*(?:is|:|=|-)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)(?![\d,.]|\s*(?:lakh|lac|crore|लाख|લાખ))/giu,
+  );
+  return Array.from(amounts).some(
+    (m) =>
+      /^\d+(?:,\d{2,3})*(?:\.\d{1,2})?$/.test(m[1]) &&
+      Number(m[1].replaceAll(",", "")) !== +expected,
+  );
+}
