@@ -782,45 +782,95 @@ async def summarize(env, text):
         raise Problem(503, "Gemini unavailable")
 
 
-def offlineExtract(db, b, extras):
-    message = _text_of(b)
-    lang = b.get("lang", 0)
-    facts = _extract_numbers(message)
-    if not facts and b.get("field"):
-        value = message.replace(" ", "")
-        if catalog.valid(b["field"], value):
-            facts[b["field"]] = value
-        elif re.fullmatch(r"\d+(\.\d+)?", message.strip()) and catalog.valid(b["field"], message.strip()):
-            facts[b["field"]] = message.strip()
-    next_topic = None
-    if facts:
-        for key in catalog.questions:
-            if key not in facts:
-                next_topic = key
-                break
-    question = catalog.questionText(next_topic, lang) if next_topic else ""
+_HELP_TEXT = (
+    "I can help screen government schemes, read pages aloud, and keep your checklist private. "
+    "Type or speak what you need."
+    "|मैं सरकारी योजनाओं की जाँच, पृष्ठ पढ़ने और आपकी सूची सुरक्षित रखने में मदद कर सकता हूँ। जो चाहिए, लिखें या बोलें।"
+    "|मी सरकारी योजनांची तपासणी, पाने वाचणे आणि तुमची यादी खाजगी ठेवण्यात मदत करू शकतो. हवे ते लिहा किंवा बोला."
+    "|હું સરકારી યોજનાઓની તપાસ, પાનાં વાંચવા અને તમારી યાદી ખાનગી રાખવામાં મદદ કરી શકું છું. જોઈતું હોય તે લખો કે બોલો."
+)
+
+_FALLBACK_QUESTION = (
+    "Tell me more about your household income and who needs support."
+    "|अपने परिवार की आय और किसे मदद चाहिए, बताइए।"
+    "|तुमच्या कुटुंबाचे उत्पन्न आणि कोणाला मदत हवी आहे सांगा."
+    "|તમારા પરિવારની આવક અને કોને મદદ જોઈએ તે જણાવો."
+)
+
+
+def _lang_index(b):
+    lang = b.get("lang") if isinstance(b, dict) else None
+    return lang if isinstance(lang, int) and not isinstance(lang, bool) and 0 <= lang < 4 else 0
+
+
+def _obj(v):
+    return v if isinstance(v, dict) and not isinstance(v, list) else {}
+
+
+def offlineHelp(env, b):
     return {
-        "facts": facts,
-        "needs": [],
-        "searchTerms": [],
-        "uncovered": [],
-        "scope": "ask" if facts else "clarify",
-        "nextTopic": next_topic,
-        "question": question,
+        "say": catalog.tr(_HELP_TEXT, _lang_index(b)),
+        "next": [],
+        "actions": [],
         "offline": True,
     }
 
 
-def offlineHelp(env, b):
-    message = _text_of(b)
-    lang = b.get("lang", 0)
-    ensure(len(message) <= 400 and not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+|\+?\d{10}|https?://", message), 400, "Rephrase that")
-    ensure(message, 400, "Say something first")
-    say = catalog.tr(
-        "I can help you find central and state schemes. Tap through the questions to check what you may qualify for, or tell me whether you are a student, farmer, woman, senior or worker.",
-        lang,
+def offlineExtract(db, b, extras=None):
+    b = b or {}
+    extras = extras or []
+    lang = _lang_index(b)
+    message = str(b.get("message") or "").strip()[:300]
+    field = b.get("field") if isinstance(b.get("field"), str) else "situation"
+    known = {**_obj(b.get("context")), **_obj(b.get("known"))}
+    facts = {}
+    lower = message.lower()
+    digits = re.search(r"\d[\d.]*", message.replace(",", ""))
+    yes = bool(re.search(r"\b(yes|haan|ha|ji)\b|हाँ|हां|हो|હા", lower, re.I))
+    no = bool(re.search(r"\b(no|nahi|nahin|na)\b|नहीं|नाही|ના", lower, re.I))
+    if field in catalog.numeric and digits:
+        value = str(round(float(digits.group(0))))
+        if catalog.valid(field, value):
+            facts[field] = value
+    elif (field in catalog.questions or field in ("woman", "resident")) and (yes or no):
+        facts[field] = "1" if yes and not no else "0"
+    if re.search(r"woman|महिला|female", message, re.I) and not facts.get("woman"):
+        facts["woman"] = "1"
+    if (
+        not facts.get("age")
+        and digits
+        and re.search(r"year|saal|साल|वर्ष|વર્ષ", lower, re.I)
+        and catalog.valid("age", digits.group(0))
+    ):
+        facts["age"] = digits.group(0)
+    merged = {**known, **facts}
+    needed = [
+        k
+        for k in catalog.assessment(merged, extras).get("needed", [])
+        if k in catalog.questions
+    ]
+    next_topic = (
+        "age"
+        if field == "situation" and not facts.get("age") and "age" in needed
+        else (needed[0] if needed else "_state")
     )
-    return {"say": say, "choices": [], "offline": True}
+    question = (
+        (catalog.questionText(next_topic, lang) if next_topic != "_state" else "")
+        or catalog.tr(_FALLBACK_QUESTION, lang)
+    )
+    return {
+        "facts": facts,
+        "needs": [message] if message else [],
+        "scope": "general",
+        "targets": [],
+        "uncovered": [],
+        "question": question,
+        "questionText": question,
+        "nextTopic": next_topic,
+        "search": [],
+        "searchTerms": [],
+        "offline": True,
+    }
 
 
 async def help(env, b):
