@@ -365,6 +365,7 @@ nav .selected {
   position: relative;
 }
 .accountMenu summary {
+  min-height: 44px;
   padding: 9px;
   gap: 4px;
   cursor: pointer;
@@ -928,6 +929,7 @@ input::file-selector-button {
     width: 29px;
   }
   .accountMenu summary {
+    min-height: 44px;
     padding: 8px 4px;
   }
   .workspace footer {
@@ -1075,4 +1077,37 @@ nav button {
   .shimmer.line {
     animation: none;
   }
+}
+.crash {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.crashCard {
+  max-width: 520px;
+  width: 100%;
+  border: 1px solid var(--line, #dce3ee);
+  border-radius: 18px;
+  background: #fff;
+  padding: 28px;
+  box-shadow: 0 12px 30px rgba(20, 40, 80, 0.08);
+}
+.crashCard h1 {
+  font-size: 24px;
+  margin: 0 0 10px;
+}
+.crashCard p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.crashRef {
+  color: var(--sub, #5b6779);
+  font-size: 13px;
+}
+.crashActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
 }

@@ -1,57 +1,293 @@
 name: HaqEngine CD
 on:
-  workflow_call:
-    inputs:
-      asset:
-        type: string
-        required: true
-      digest:
-        type: string
-        required: true
-    outputs:
-      asset:
-        value: ${{ jobs.release.outputs.asset }}
-      digest:
-        value: ${{ jobs.release.outputs.digest }}
+  workflow_run:
+    workflows: ["HaqEngine CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
 permissions:
+  actions: read
   contents: read
+  statuses: write
+concurrency:
+  group: haq-production
+  cancel-in-progress: false
 jobs:
   release:
-    name: Verify and promote the CI artifact
+    name: Verify CI artifact
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      sha: ${{ steps.source.outputs.sha }}
       asset: ${{ steps.publish.outputs.artifact-id }}
-      digest: ${{ inputs.digest }}
+      digest: ${{ steps.verify.outputs.digest }}
     steps:
+      - name: Resolve CI run to promote
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            echo "run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
+            echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+            echo "attempt=${{ github.event.workflow_run.run_attempt }}" >> "$GITHUB_OUTPUT"
+          else
+            info=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=ci.yml --branch=main --status=success --limit=1 --json databaseId,headSha,attempt)
+            run_id=$(jq -r '.[0].databaseId // empty' <<<"$info")
+            sha=$(jq -r '.[0].headSha // empty' <<<"$info")
+            attempt=$(jq -r '.[0].attempt // 1' <<<"$info")
+            test -n "$run_id" && test -n "$sha"
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ inputs.asset }}
-          merge-multiple: true
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: candidate-${{ steps.source.outputs.run_id }}-${{ steps.source.outputs.attempt }}
+          path: incoming
       - name: Verify archive integrity and simulate deployment
+        id: verify
         env:
-          DIGEST: ${{ inputs.digest }}
+          SHA: ${{ steps.source.outputs.sha }}
         run: |
-          echo "$DIGEST  candidate.tgz" | sha256sum -c -
-          mkdir release
-          tar -xzf candidate.tgz -C release
-          mv candidate.tgz "haq-$GITHUB_SHA.tgz"
-          sha256sum "haq-$GITHUB_SHA.tgz" > SHA256SUMS
-          npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
-          cd release
-          node -e 'const c=require("./wrangler.json"); if(c.vars.RELEASE_SHA!==process.env.GITHUB_SHA || c.name!=="haqengine" || !c.no_bundle) process.exit(1)'
+          set -euo pipefail
+          cd incoming
+          sha256sum -c candidate.sha256
+          mkdir "$RUNNER_TEMP/release"
+          tar -xzf candidate.tgz -C "$RUNNER_TEMP/release"
+          mv candidate.tgz "$GITHUB_WORKSPACE/haq-$SHA.tgz"
+          cd "$RUNNER_TEMP/release"
+          node -e 'const c=require("./wrangler.json"); if(c.vars.RELEASE_SHA!==process.env.SHA || c.name!=="haqengine" || !c.no_bundle) process.exit(1)'
           test -s dist/index.html && test -s dist/sw.js && test -s dist/kyc.pdf
           if find . -name '.env*' -o -name '.dev.vars*' -o -name '*.db' -o -name '*.secrets.json' | grep -q .; then exit 1; fi
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
+          cd "$GITHUB_WORKSPACE"
+          sha256sum "haq-$SHA.tgz" > SHA256SUMS
+          echo "digest=$(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
       - id: publish
         uses: actions/upload-artifact@v4
         with:
-          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          name: release-${{ steps.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             haq-*.tgz
             SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+  deploy:
+    name: Deploy and verify production
+    needs: release
+    if: needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      rolled_back: ${{ steps.rollback.outputs.rolled_back }}
+      prev: ${{ steps.rollback.outputs.prev }}
+      sha: ${{ needs.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release.outputs.sha }}
+          sparse-checkout: |
+            scripts
+            tests
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.release.outputs.asset }}
+          merge-multiple: true
+          path: incoming
+      - name: Verify released bytes
+        env:
+          DIGEST: ${{ needs.release.outputs.digest }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd incoming
+          echo "$DIGEST  haq-$SHA.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/release"
+          tar -xzf "haq-$SHA.tgz" -C "$RUNNER_TEMP/release"
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save wrangler@4.175.0
+      - name: Skip superseded commits
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$latest" == "$SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Skipped a superseded commit.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Prepare live browser smoke
+        if: steps.head.outputs.current == 'true'
+        run: |
+          pip install playwright
+          bash scripts/ci-browser.sh
+      - name: Record current deployment version
+        id: previous
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          if "$cli" deployments list --json > "$RUNNER_TEMP/deployments.json" 2>/dev/null; then
+            node -e '
+              const fs=require("node:fs");
+              const raw=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+              const list=Array.isArray(raw)?raw:(raw.deployments||[]);
+              const versions=(list[0]&&(list[0].versions||[]))||[];
+              const v=versions.find(x=>x.percentage===100)||versions[0];
+              process.stdout.write((v&&(v.version_id||v))||"");
+            ' "$RUNNER_TEMP/deployments.json" > "$RUNNER_TEMP/prev.txt" || true
+          else
+            : > "$RUNNER_TEMP/prev.txt"
+          fi
+          echo "prev=$(cat "$RUNNER_TEMP/prev.txt")" >> "$GITHUB_OUTPUT"
+      - name: Deploy verified Worker and assets
+        id: deploy
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROFILE_KEY: ${{ secrets.PROFILE_KEY }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          VAPID_CONTACT: ${{ secrets.VAPID_CONTACT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          SHA: ${{ needs.release.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bindings=$(mktemp --suffix=.json)
+          trap 'rm -f "$bindings"' EXIT
+          node scripts/bindings.mjs "$bindings"
+          unset PROFILE_KEY ADMIN_TOKEN VAPID_CONTACT GEMINI_API_KEY RESEND_API_KEY EMAIL_FROM NOTIFY_EMAIL SARVAM_API_KEY
+          cd "$RUNNER_TEMP/release"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$bindings" --message "$SHA" 2>&1 | tee "$RUNNER_TEMP/result.log"
+          url=$(grep -Eo 'https://haqengine\.[a-zA-Z0-9-]+\.workers\.dev' "$RUNNER_TEMP/result.log" | head -1)
+          test -n "$url" || { echo 'No workers.dev URL in deployment output'; exit 1; }
+          echo "$url" > "$RUNNER_TEMP/url.txt"
+          echo "HaqEngine deployed at $url for $SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Live HTTP and browser smoke
+        if: steps.head.outputs.current == 'true'
+        env:
+          SHA: ${{ needs.release.outputs.sha }}
+        run: python tests/live_smoke.py "$(cat "$RUNNER_TEMP/url.txt")" "$SHA"
+      - name: Synthetic voice and AI checks
+        if: steps.head.outputs.current == 'true' && (github.event_name == 'workflow_dispatch' || contains(github.event.workflow_run.head_commit.message, '[provider-check]'))
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: node scripts/providers.mjs
+      - name: Roll back production after failed verification
+        id: rollback
+        if: failure() && steps.head.outputs.current == 'true' && steps.deploy.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          prev=$(cat "$RUNNER_TEMP/prev.txt" 2>/dev/null || true)
+          if [[ -n "$prev" ]]; then
+            CI=1 "$cli" rollback "$prev" --message "Auto rollback: $SHA failed live verification" --yes
+          else
+            CI=1 "$cli" rollback --message "Auto rollback: $SHA failed live verification" --yes
+          fi
+          url=$(cat "$RUNNER_TEMP/url.txt")
+          for attempt in {1..18}; do
+            rev=$(curl -fsS --max-time 10 "$url/api/health" | jq -r .revision || true)
+            if [[ -n "$prev" && "$rev" == "$prev" ]] || [[ -z "$prev" && "$rev" != "$SHA" ]]; then
+              if [[ -z "$prev" ]]; then prev=$rev; fi
+              echo "rolled_back=1" >> "$GITHUB_OUTPUT"
+              echo "prev=$prev" >> "$GITHUB_OUTPUT"
+              echo "Rolled back to $prev; live health confirmed." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "rolled_back=0" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "Rollback ran but live health did not confirm the previous revision." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Mark commit status success
+        if: success() && steps.deploy.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          url=$(cat "$RUNNER_TEMP/url.txt")
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=haqengine-production -f description="Live and verified at $url" >/dev/null
+      - name: Mark commit status failure
+        if: failure() && steps.head.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.release.outputs.sha }}
+          ROLLED_BACK: ${{ steps.rollback.outputs.rolled_back }}
+          PREV: ${{ steps.rollback.outputs.prev }}
+        run: |
+          state=failure
+          desc="Deployment failed"
+          if [[ "$ROLLED_BACK" == "1" ]]; then state=error; desc="Rolled back to ${PREV:0:7} after failed verification"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=haqengine-production -f description="$desc" >/dev/null
+  sources:
+    name: Retry official sources
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
+    uses: ./.github/workflows/sources.yml
+    secrets:
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+  notify:
+    name: Email CD failure alert
+    needs: [release, deploy]
+    if: always() && (needs.release.result == 'failure' || needs.release.result == 'cancelled' || needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release.outputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Send failure email and write job summary
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+          NOTIFY_STAGE: CD production
+          NOTIFY_STATUS: failure
+          NOTIFY_NEEDS: ${{ toJSON(needs) }}
+          NOTIFY_ROLLED_BACK: ${{ needs.deploy.outputs.rolled_back }}
+          NOTIFY_PREV: ${{ needs.deploy.outputs.prev }}
+          NOTIFY_DETAIL: |
+            Commit: ${{ needs.release.outputs.sha }}
+            Release job: ${{ needs.release.result }}
+            Deploy job: ${{ needs.deploy.result }}
+            Live check: HTTP health and browser smoke on the deployed Worker
+        run: node scripts/notify.mjs

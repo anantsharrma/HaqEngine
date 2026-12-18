@@ -4,7 +4,8 @@ import { audioResponse } from "./services/speech.js";
 import { database } from "./db.js";
 import { route } from "./routes/accounts.js";
 import { tick } from "./services/scan.js";
-import { ensure, reply, failure } from "./errors.js";
+import { Problem, ensure, reply, failure } from "./errors.js";
+import { alertCrash, alertEdgeCrash, crashReport } from "./services/alerts.js";
 export class Registry extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -63,6 +64,18 @@ export class Registry extends DurableObject {
         ),
       );
     } catch (e) {
+      if (!(e instanceof Problem)) {
+        console.error("worker-error", e?.stack || e?.message || e);
+        const report = crashReport({
+          kind: "server",
+          message: e?.message || String(e),
+          stack: e?.stack,
+          url: req.url,
+        });
+        this.ctx.waitUntil(
+          alertCrash(this.db, this.env, "server", report).catch(() => false),
+        );
+      }
       return failure(e);
     }
   }
@@ -72,18 +85,37 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(registry(env).runScan());
   },
-  async fetch(req, env) {
-    const url = new URL(req.url);
-    if (url.pathname === "/api/health" && req.method === "GET") {
-      return reply({ status: "ok", revision: env.RELEASE_SHA || "local" });
+  async fetch(req, env, ctx) {
+    try {
+      const url = new URL(req.url);
+      if (url.pathname === "/api/health" && req.method === "GET") {
+        return reply({ status: "ok", revision: env.RELEASE_SHA || "local" });
+      }
+      if (url.pathname.startsWith("/api/")) {
+        if (
+          req.headers.get("Origin") &&
+          req.headers.get("Origin") !== url.origin
+        )
+          return reply({}, 403);
+        return registry(env).fetch(req);
+      }
+      if (["/admin", "/admin.html", "/review.js"].includes(url.pathname))
+        return new Response("Unavailable", { status: 404 });
+      return env.ASSETS.fetch(req);
+    } catch (e) {
+      if (!(e instanceof Problem)) {
+        console.error("edge-error", e?.stack || e?.message || e);
+        const report = crashReport({
+          kind: "edge",
+          message: e?.message || String(e),
+          stack: e?.stack,
+          url: req.url,
+        });
+        const alert = alertEdgeCrash(env, report).catch(() => false);
+        if (ctx?.waitUntil) ctx.waitUntil(alert);
+        else await alert;
+      }
+      return failure(e);
     }
-    if (url.pathname.startsWith("/api/")) {
-      if (req.headers.get("Origin") && req.headers.get("Origin") !== url.origin)
-        return reply({}, 403);
-      return registry(env).fetch(req);
-    }
-    if (["/admin", "/admin.html", "/review.js"].includes(url.pathname))
-      return new Response("Unavailable", { status: 404 });
-    return env.ASSETS.fetch(req);
   },
 };

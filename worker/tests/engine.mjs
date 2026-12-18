@@ -14,6 +14,12 @@ import {
 import { extract } from "../services/assistant.js";
 import { cycle } from "../config.js";
 import { screen } from "../../src/services/catalog.ts";
+import {
+  alertCrash,
+  alertEdgeCrash,
+  allowAlert,
+  crashReport,
+} from "../services/alerts.js";
 function demo() {
   const sql = new DatabaseSync(":memory:");
   const db = database({ exec: (q, ...args) => sql.prepare(q).all(...args) });
@@ -631,4 +637,84 @@ test("a missing service is not proof of having no account or connection", async 
     assert.ok(x.question);
     assert.deepEqual(x.facts, {});
   }
+});
+
+test("client crash reports are validated, clipped, emailed and rate limited", async (t) => {
+  const empty = demo();
+  await assert.rejects(empty.req("client-error", { message: " \u0007 " }), {
+    code: 400,
+  });
+  const { req, env } = demo();
+  Object.assign(env, {
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "alerts@example.com",
+    NOTIFY_EMAIL: "owner@example.com",
+    RELEASE_SHA: "abc1234",
+  });
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent.push({ url, body: JSON.parse(init.body) });
+    return Response.json({ id: "email-1" });
+  });
+  assert.deepEqual(
+    await req("client-error", {
+      message: "boom ".repeat(300),
+      page: "/#alerts",
+      url: "https://haqengine.example/",
+      stack: "s".repeat(5000),
+    }),
+    { ok: true },
+  );
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "https://api.resend.com/emails");
+  assert.deepEqual(sent[0].body.to, ["owner@example.com"]);
+  assert.match(sent[0].body.subject, /^HaqEngine crash alert: boom/);
+  assert.match(sent[0].body.text, /Kind: client/);
+  assert.match(sent[0].body.text, /Revision: abc1234/);
+  assert.match(sent[0].body.text, /Origin: Visitor browser/);
+  assert.ok(sent[0].body.text.includes("Page: /#alerts"));
+  assert.ok(sent[0].body.text.length <= 4000);
+  assert.ok(!sent[0].body.text.includes("s".repeat(1201)));
+  const results = [];
+  for (let i = 0; i < 7; i++) {
+    try {
+      await req("client-error", { message: "extra " + i });
+      results.push(200);
+    } catch (error) {
+      results.push(error.code);
+    }
+  }
+  assert.deepEqual(results, [200, 200, 200, 200, 200, 429, 429]);
+  assert.equal(sent.length, 6);
+});
+
+test("crash alert throttling and recipient fallback", async (t) => {
+  const { db, env } = demo();
+  Object.assign(env, {
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "alerts@example.com",
+    RELEASE_SHA: "rev",
+  });
+  const start = 1_700_000_000_000;
+  assert.equal(allowAlert(db, "alert:test", 2, 60000, start), true);
+  assert.equal(allowAlert(db, "alert:test", 2, 60000, start + 1), true);
+  assert.equal(allowAlert(db, "alert:test", 2, 60000, start + 2), false);
+  assert.equal(allowAlert(db, "alert:test", 2, 60000, start + 61000), true);
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return Response.json({ id: "x" });
+  });
+  const report = crashReport({
+    kind: "error",
+    message: "server blew up",
+    stack: "at line",
+  });
+  assert.equal(await alertCrash(db, env, "worker", report), true);
+  assert.deepEqual(sent[0].to, ["alerts@example.com"]);
+  assert.match(sent[0].text, /Origin: Worker runtime/);
+  assert.equal(await alertEdgeCrash(env, report, 2_000_000_000_000), true);
+  assert.equal(await alertEdgeCrash(env, report, 2_000_000_000_001), false);
+  assert.equal(await alertEdgeCrash(env, report, 2_000_000_061_000), true);
+  assert.equal(sent.length, 3);
 });

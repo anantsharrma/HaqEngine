@@ -18,6 +18,8 @@ import { api } from "./services/api";
 const worker = import.meta.env.MODE === "worker";
 import React, { useState as state } from "react";
 import { createRoot } from "react-dom/client";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { installErrorReporting } from "./services/report";
 import {
   Mic,
   Volume2,
@@ -351,6 +353,8 @@ function App({ user, update }: { user: any; update: (x: any) => void }) {
                     onClick={async () => {
                       try {
                         if (user.token) await api("logout", {}, user.token);
+                      } catch {
+                        /* Sign out locally even if the session was already gone. */
                       } finally {
                         location.replace("/");
                       }
@@ -794,7 +798,12 @@ function Session() {
   }, []);
   return <Start key={epoch} />;
 }
-createRoot(document.getElementById("root")!).render(<Session />);
+installErrorReporting();
+createRoot(document.getElementById("root")!).render(
+  <ErrorBoundary>
+    <Session />
+  </ErrorBoundary>,
+);
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
     .register("/sw.js", { updateViaCache: "none" })

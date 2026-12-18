@@ -7,6 +7,7 @@ import { reviewed, scan, subscription, approve } from "../services/scan.js";
 import { extract, summarize } from "../services/assistant.js";
 import { valid, validFocus } from "../../src/services/catalog.ts";
 import { ensure } from "../errors.js";
+import { alertCrash, crashReport } from "../services/alerts.js";
 
 export async function route(db, env, request, path, b) {
   const sec = security(env),
@@ -38,6 +39,21 @@ export async function route(db, env, request, path, b) {
   if (path === "guest-speech") {
     limit(db, "guest-mic:" + ip, 24, 600000);
     return transcribe(db, env, { id: ip }, b);
+  }
+  if (path === "client-error") {
+    limit(db, "client-error:" + ip, 6, 60000);
+    const report = crashReport({
+      kind: "client",
+      message: b.message,
+      source: b.source,
+      page: b.page,
+      url: b.url,
+      stack: b.stack,
+    });
+    ensure(report.message, 400, "Missing error report");
+    console.error("client-error", JSON.stringify(report));
+    await alertCrash(db, env, "client", report);
+    return { ok: true };
   }
   if (path === "coverage")
     return {

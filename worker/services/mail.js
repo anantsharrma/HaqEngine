@@ -78,3 +78,40 @@ export async function deliver(env, to, code) {
   });
   ensure(response.ok, 503, "Email delivery unavailable. Try again later.");
 }
+export function alertRecipient(env) {
+  if (
+    typeof env.NOTIFY_EMAIL === "string" &&
+    addressPattern.test(env.NOTIFY_EMAIL)
+  )
+    return env.NOTIFY_EMAIL;
+  if (typeof env.EMAIL_FROM === "string" && addressPattern.test(env.EMAIL_FROM))
+    return env.EMAIL_FROM;
+  return "";
+}
+export async function sendAlert(env, subject, text) {
+  if (!mailReady(env)) return false;
+  const to = alertRecipient(env);
+  if (!to) return false;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        Authorization: "Bearer " + env.RESEND_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "HaqEngine Alerts <" + env.EMAIL_FROM + ">",
+        to: [to],
+        subject: String(subject).slice(0, 150),
+        text: String(text).slice(0, 4000),
+      }),
+    });
+    if (!response.ok) console.error("Alert email rejected", response.status);
+    return response.ok;
+  } catch (e) {
+    console.error("Alert email failed", e?.message || e);
+    return false;
+  }
+}

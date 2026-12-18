@@ -10,6 +10,7 @@ for (const key of [
   "SARVAM_API_KEY",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "NOTIFY_EMAIL",
 ]) {
   const line = new RegExp("^" + key + "=([^\\r\\n]*)", "m");
   const match = content.match(line);
